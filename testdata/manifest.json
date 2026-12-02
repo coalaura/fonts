@@ -1,0 +1,2149 @@
+{
+    "schema": 1,
+    "sources": {
+        "source-serif-4": {
+            "repo": "adobe-fonts/source-serif",
+            "commit": "2823e993c53fca27c5c8749f529b56a5a7c77b6b",
+            "license": "OFL-1.1",
+            "license_file": "licenses/source-serif-4.txt",
+            "upstream_license": "https://github.com/adobe-fonts/source-serif/blob/2823e993c53fca27c5c8749f529b56a5a7c77b6b/LICENSE.md"
+        },
+        "fraunces": {
+            "repo": "googlefonts/fraunces",
+            "commit": "ad58030f7daa4d12f14f4c059b7ed1205e28105c",
+            "license": "OFL-1.1",
+            "license_file": "licenses/fraunces.txt",
+            "upstream_license": "https://github.com/googlefonts/fraunces/blob/ad58030f7daa4d12f14f4c059b7ed1205e28105c/OFL.txt"
+        },
+        "noto-naskh-arabic": {
+            "repo": "notofonts/noto-fonts",
+            "commit": "ffebf8c1ee449e544955a7e813c54f9b73848eac",
+            "license": "OFL-1.1",
+            "license_file": "licenses/noto-naskh-arabic.txt",
+            "upstream_license": "https://github.com/notofonts/noto-fonts/blob/ffebf8c1ee449e544955a7e813c54f9b73848eac/LICENSE"
+        }
+    },
+    "files": [
+        {
+            "file": "fonts/source-serif-4/SourceSerif4-Regular.ttf",
+            "source": "source-serif-4",
+            "upstream": "https://github.com/adobe-fonts/source-serif/blob/2823e993c53fca27c5c8749f529b56a5a7c77b6b/TTF/SourceSerif4-Regular.ttf",
+            "sha256": "e5a4ee6a3d87bb9024796be390c6771e2a0eb1883dae25effaf57ca01668e24b",
+            "bytes": 261868,
+            "container": "sfnt",
+            "outlines": "glyf",
+            "family": "Source Serif 4",
+            "subfamily": "Regular",
+            "name_ids": {
+                "1": "Source Serif 4",
+                "2": "Regular",
+                "6": "SourceSerif4-Regular",
+                "16": null,
+                "17": null
+            },
+            "version": "Version 4.005;hotconv 1.1.0;makeotfexe 2.6.0",
+            "units_per_em": 1000,
+            "glyph_count": 1464,
+            "cmap_codepoint_count": 920,
+            "usWeightClass": 400,
+            "fsSelection": 64,
+            "axes": [ ],
+            "named_instances": [ ],
+            "tables": [
+                "BASE",
+                "DSIG",
+                "GDEF",
+                "GPOS",
+                "GSUB",
+                "OS/2",
+                "cmap",
+                "glyf",
+                "head",
+                "hhea",
+                "hmtx",
+                "loca",
+                "maxp",
+                "name",
+                "post"
+            ],
+            "GSUB_feature_tags": [
+                "aalt",
+                "c2sc",
+                "case",
+                "ccmp",
+                "dnom",
+                "frac",
+                "liga",
+                "lnum",
+                "locl",
+                "numr",
+                "onum",
+                "ordn",
+                "pnum",
+                "sinf",
+                "smcp",
+                "ss01",
+                "ss02",
+                "subs",
+                "sups",
+                "tnum",
+                "zero"
+            ],
+            "GPOS_feature_tags": [
+                "kern",
+                "mark",
+                "mkmk",
+                "size"
+            ],
+            "GSUB_feature_variation_count": 0,
+            "upstream_git_blob_sha1": "964a2bf8934182485cf4e2348c8443091739334f"
+        },
+        {
+            "file": "fonts/source-serif-4/SourceSerif4-Regular.ttf.woff2",
+            "source": "source-serif-4",
+            "upstream": "https://github.com/adobe-fonts/source-serif/blob/2823e993c53fca27c5c8749f529b56a5a7c77b6b/WOFF2/TTF/SourceSerif4-Regular.ttf.woff2",
+            "sha256": "6b053e98f0838afe81f3e784727be4583a7c13bb42f198dc5202ecffee0aaee0",
+            "bytes": 76260,
+            "container": "woff2",
+            "outlines": "glyf",
+            "family": "Source Serif 4",
+            "subfamily": "Regular",
+            "name_ids": {
+                "1": "Source Serif 4",
+                "2": "Regular",
+                "6": "SourceSerif4-Regular",
+                "16": null,
+                "17": null
+            },
+            "version": "Version 4.005;hotconv 1.1.0;makeotfexe 2.6.0",
+            "units_per_em": 1000,
+            "glyph_count": 1464,
+            "cmap_codepoint_count": 920,
+            "usWeightClass": 400,
+            "fsSelection": 64,
+            "axes": [ ],
+            "named_instances": [ ],
+            "tables": [
+                "BASE",
+                "GDEF",
+                "GPOS",
+                "GSUB",
+                "OS/2",
+                "cmap",
+                "glyf",
+                "head",
+                "hhea",
+                "hmtx",
+                "loca",
+                "maxp",
+                "name",
+                "post"
+            ],
+            "GSUB_feature_tags": [
+                "aalt",
+                "c2sc",
+                "case",
+                "ccmp",
+                "dnom",
+                "frac",
+                "liga",
+                "lnum",
+                "locl",
+                "numr",
+                "onum",
+                "ordn",
+                "pnum",
+                "sinf",
+                "smcp",
+                "ss01",
+                "ss02",
+                "subs",
+                "sups",
+                "tnum",
+                "zero"
+            ],
+            "GPOS_feature_tags": [
+                "kern",
+                "mark",
+                "mkmk",
+                "size"
+            ],
+            "GSUB_feature_variation_count": 0,
+            "upstream_git_blob_sha1": "0263fc304226d90e224e53053855ad138303b70b"
+        },
+        {
+            "file": "fonts/source-serif-4/SourceSerif4-Regular.otf",
+            "source": "source-serif-4",
+            "upstream": "https://github.com/adobe-fonts/source-serif/blob/2823e993c53fca27c5c8749f529b56a5a7c77b6b/OTF/SourceSerif4-Regular.otf",
+            "sha256": "edf160d0d584deee8a3bb2c3371b2a7624ca63580fbe02c57c1f4c91e84d8787",
+            "bytes": 241392,
+            "container": "sfnt",
+            "outlines": "CFF ",
+            "family": "Source Serif 4",
+            "subfamily": "Regular",
+            "name_ids": {
+                "1": "Source Serif 4",
+                "2": "Regular",
+                "6": "SourceSerif4-Regular",
+                "16": null,
+                "17": null
+            },
+            "version": "Version 4.005;hotconv 1.1.0;makeotfexe 2.6.0",
+            "units_per_em": 1000,
+            "glyph_count": 1464,
+            "cmap_codepoint_count": 920,
+            "usWeightClass": 400,
+            "fsSelection": 64,
+            "axes": [ ],
+            "named_instances": [ ],
+            "tables": [
+                "BASE",
+                "CFF ",
+                "DSIG",
+                "GDEF",
+                "GPOS",
+                "GSUB",
+                "OS/2",
+                "cmap",
+                "head",
+                "hhea",
+                "hmtx",
+                "maxp",
+                "name",
+                "post"
+            ],
+            "GSUB_feature_tags": [
+                "aalt",
+                "c2sc",
+                "case",
+                "ccmp",
+                "dnom",
+                "frac",
+                "liga",
+                "lnum",
+                "locl",
+                "numr",
+                "onum",
+                "ordn",
+                "pnum",
+                "sinf",
+                "smcp",
+                "ss01",
+                "ss02",
+                "subs",
+                "sups",
+                "tnum",
+                "zero"
+            ],
+            "GPOS_feature_tags": [
+                "kern",
+                "mark",
+                "mkmk",
+                "size"
+            ],
+            "GSUB_feature_variation_count": 0,
+            "upstream_git_blob_sha1": "fc9f84e94b2537b3cc10aaebcab08a0bc2a0e16b"
+        },
+        {
+            "file": "fonts/source-serif-4/SourceSerif4-Regular.otf.woff2",
+            "source": "source-serif-4",
+            "upstream": "https://github.com/adobe-fonts/source-serif/blob/2823e993c53fca27c5c8749f529b56a5a7c77b6b/WOFF2/OTF/SourceSerif4-Regular.otf.woff2",
+            "sha256": "42aa010dbb82d90764a28f6cc7d809a9395999b7390eb3b212028c6975e97402",
+            "bytes": 107408,
+            "container": "woff2",
+            "outlines": "CFF ",
+            "family": "Source Serif 4",
+            "subfamily": "Regular",
+            "name_ids": {
+                "1": "Source Serif 4",
+                "2": "Regular",
+                "6": "SourceSerif4-Regular",
+                "16": null,
+                "17": null
+            },
+            "version": "Version 4.005;hotconv 1.1.0;makeotfexe 2.6.0",
+            "units_per_em": 1000,
+            "glyph_count": 1464,
+            "cmap_codepoint_count": 920,
+            "usWeightClass": 400,
+            "fsSelection": 64,
+            "axes": [ ],
+            "named_instances": [ ],
+            "tables": [
+                "BASE",
+                "CFF ",
+                "GDEF",
+                "GPOS",
+                "GSUB",
+                "OS/2",
+                "cmap",
+                "head",
+                "hhea",
+                "hmtx",
+                "maxp",
+                "name",
+                "post"
+            ],
+            "GSUB_feature_tags": [
+                "aalt",
+                "c2sc",
+                "case",
+                "ccmp",
+                "dnom",
+                "frac",
+                "liga",
+                "lnum",
+                "locl",
+                "numr",
+                "onum",
+                "ordn",
+                "pnum",
+                "sinf",
+                "smcp",
+                "ss01",
+                "ss02",
+                "subs",
+                "sups",
+                "tnum",
+                "zero"
+            ],
+            "GPOS_feature_tags": [
+                "kern",
+                "mark",
+                "mkmk",
+                "size"
+            ],
+            "GSUB_feature_variation_count": 0,
+            "upstream_git_blob_sha1": "256d86845b0c468cd3892480ff1eb2e50fc54f3e"
+        },
+        {
+            "file": "fonts/source-serif-4/SourceSerif4Variable-Roman.ttf",
+            "source": "source-serif-4",
+            "upstream": "https://github.com/adobe-fonts/source-serif/blob/2823e993c53fca27c5c8749f529b56a5a7c77b6b/VAR/SourceSerif4Variable-Roman.ttf",
+            "sha256": "14d360ee1b76655da9276628b229e11671bc1f5d1083636144db6677d452cf55",
+            "bytes": 1204208,
+            "container": "sfnt",
+            "outlines": "glyf",
+            "family": "Source Serif 4 Variable",
+            "subfamily": "Regular",
+            "name_ids": {
+                "1": "Source Serif 4 Variable",
+                "2": "Regular",
+                "6": "SourceSerif4Variable-Roman",
+                "16": null,
+                "17": null
+            },
+            "version": "Version 4.005;hotconv 1.1.0;makeotfexe 2.6.0",
+            "units_per_em": 1000,
+            "glyph_count": 1464,
+            "cmap_codepoint_count": 919,
+            "usWeightClass": 400,
+            "fsSelection": 64,
+            "axes": [
+                {
+                    "tag": "wght",
+                    "min": 200,
+                    "default": 400,
+                    "max": 900,
+                    "flags": 0
+                },
+                {
+                    "tag": "opsz",
+                    "min": 8,
+                    "default": 20,
+                    "max": 60,
+                    "flags": 0
+                }
+            ],
+            "named_instances": [
+                {
+                    "name": "Caption ExtraLight",
+                    "axes": {
+                        "wght": 200,
+                        "opsz": 8
+                    }
+                },
+                {
+                    "name": "Caption Light",
+                    "axes": {
+                        "wght": 300,
+                        "opsz": 8
+                    }
+                },
+                {
+                    "name": "Caption",
+                    "axes": {
+                        "wght": 400,
+                        "opsz": 8
+                    }
+                },
+                {
+                    "name": "Caption Semibold",
+                    "axes": {
+                        "wght": 600,
+                        "opsz": 8
+                    }
+                },
+                {
+                    "name": "Caption Bold",
+                    "axes": {
+                        "wght": 700,
+                        "opsz": 8
+                    }
+                },
+                {
+                    "name": "Caption Black",
+                    "axes": {
+                        "wght": 900,
+                        "opsz": 8
+                    }
+                },
+                {
+                    "name": "SmText ExtraLight",
+                    "axes": {
+                        "wght": 200,
+                        "opsz": 16
+                    }
+                },
+                {
+                    "name": "SmText Light",
+                    "axes": {
+                        "wght": 300,
+                        "opsz": 16
+                    }
+                },
+                {
+                    "name": "SmText",
+                    "axes": {
+                        "wght": 400,
+                        "opsz": 16
+                    }
+                },
+                {
+                    "name": "SmText Semibold",
+                    "axes": {
+                        "wght": 600,
+                        "opsz": 16
+                    }
+                },
+                {
+                    "name": "SmText Bold",
+                    "axes": {
+                        "wght": 700,
+                        "opsz": 16
+                    }
+                },
+                {
+                    "name": "SmText Black",
+                    "axes": {
+                        "wght": 900,
+                        "opsz": 16
+                    }
+                },
+                {
+                    "name": "ExtraLight",
+                    "axes": {
+                        "wght": 200,
+                        "opsz": 20
+                    }
+                },
+                {
+                    "name": "Light",
+                    "axes": {
+                        "wght": 300,
+                        "opsz": 20
+                    }
+                },
+                {
+                    "name": "Regular",
+                    "axes": {
+                        "wght": 400,
+                        "opsz": 20
+                    }
+                },
+                {
+                    "name": "Semibold",
+                    "axes": {
+                        "wght": 600,
+                        "opsz": 20
+                    }
+                },
+                {
+                    "name": "Bold",
+                    "axes": {
+                        "wght": 700,
+                        "opsz": 20
+                    }
+                },
+                {
+                    "name": "Black",
+                    "axes": {
+                        "wght": 900,
+                        "opsz": 20
+                    }
+                },
+                {
+                    "name": "Subhead ExtraLight",
+                    "axes": {
+                        "wght": 200,
+                        "opsz": 32
+                    }
+                },
+                {
+                    "name": "Subhead Light",
+                    "axes": {
+                        "wght": 300,
+                        "opsz": 32
+                    }
+                },
+                {
+                    "name": "Subhead",
+                    "axes": {
+                        "wght": 400,
+                        "opsz": 32
+                    }
+                },
+                {
+                    "name": "Subhead Semibold",
+                    "axes": {
+                        "wght": 600,
+                        "opsz": 32
+                    }
+                },
+                {
+                    "name": "Subhead Bold",
+                    "axes": {
+                        "wght": 700,
+                        "opsz": 32
+                    }
+                },
+                {
+                    "name": "Subhead Black",
+                    "axes": {
+                        "wght": 900,
+                        "opsz": 32
+                    }
+                },
+                {
+                    "name": "Display ExtraLight",
+                    "axes": {
+                        "wght": 200,
+                        "opsz": 60
+                    }
+                },
+                {
+                    "name": "Display Light",
+                    "axes": {
+                        "wght": 300,
+                        "opsz": 60
+                    }
+                },
+                {
+                    "name": "Display",
+                    "axes": {
+                        "wght": 400,
+                        "opsz": 60
+                    }
+                },
+                {
+                    "name": "Display Semibold",
+                    "axes": {
+                        "wght": 600,
+                        "opsz": 60
+                    }
+                },
+                {
+                    "name": "Display Bold",
+                    "axes": {
+                        "wght": 700,
+                        "opsz": 60
+                    }
+                },
+                {
+                    "name": "Display Black",
+                    "axes": {
+                        "wght": 900,
+                        "opsz": 60
+                    }
+                }
+            ],
+            "tables": [
+                "BASE",
+                "DSIG",
+                "GDEF",
+                "GPOS",
+                "GSUB",
+                "HVAR",
+                "MVAR",
+                "OS/2",
+                "STAT",
+                "avar",
+                "cmap",
+                "fvar",
+                "glyf",
+                "gvar",
+                "head",
+                "hhea",
+                "hmtx",
+                "loca",
+                "maxp",
+                "name",
+                "post"
+            ],
+            "GSUB_feature_tags": [
+                "aalt",
+                "c2sc",
+                "case",
+                "ccmp",
+                "dnom",
+                "frac",
+                "liga",
+                "lnum",
+                "locl",
+                "numr",
+                "onum",
+                "ordn",
+                "pnum",
+                "sinf",
+                "smcp",
+                "ss01",
+                "ss02",
+                "subs",
+                "sups",
+                "tnum",
+                "zero"
+            ],
+            "GPOS_feature_tags": [
+                "kern",
+                "mark",
+                "mkmk"
+            ],
+            "GSUB_feature_variation_count": 0,
+            "upstream_git_blob_sha1": "83a2dd1f5e2b0cca388ba1d840d8ddf49ef00f11"
+        },
+        {
+            "file": "fonts/source-serif-4/SourceSerif4Variable-Roman.ttf.woff2",
+            "source": "source-serif-4",
+            "upstream": "https://github.com/adobe-fonts/source-serif/blob/2823e993c53fca27c5c8749f529b56a5a7c77b6b/WOFF2/VAR/SourceSerif4Variable-Roman.ttf.woff2",
+            "sha256": "940a76eda1388de39d38c8e7a79bf6ea058a387faee0a9f33c8d25c6ba05e1be",
+            "bytes": 429100,
+            "container": "woff2",
+            "outlines": "glyf",
+            "family": "Source Serif 4 Variable",
+            "subfamily": "Regular",
+            "name_ids": {
+                "1": "Source Serif 4 Variable",
+                "2": "Regular",
+                "6": "SourceSerif4Variable-Roman",
+                "16": null,
+                "17": null
+            },
+            "version": "Version 4.005;hotconv 1.1.0;makeotfexe 2.6.0",
+            "units_per_em": 1000,
+            "glyph_count": 1464,
+            "cmap_codepoint_count": 919,
+            "usWeightClass": 400,
+            "fsSelection": 64,
+            "axes": [
+                {
+                    "tag": "wght",
+                    "min": 200,
+                    "default": 400,
+                    "max": 900,
+                    "flags": 0
+                },
+                {
+                    "tag": "opsz",
+                    "min": 8,
+                    "default": 20,
+                    "max": 60,
+                    "flags": 0
+                }
+            ],
+            "named_instances": [
+                {
+                    "name": "Caption ExtraLight",
+                    "axes": {
+                        "wght": 200,
+                        "opsz": 8
+                    }
+                },
+                {
+                    "name": "Caption Light",
+                    "axes": {
+                        "wght": 300,
+                        "opsz": 8
+                    }
+                },
+                {
+                    "name": "Caption",
+                    "axes": {
+                        "wght": 400,
+                        "opsz": 8
+                    }
+                },
+                {
+                    "name": "Caption Semibold",
+                    "axes": {
+                        "wght": 600,
+                        "opsz": 8
+                    }
+                },
+                {
+                    "name": "Caption Bold",
+                    "axes": {
+                        "wght": 700,
+                        "opsz": 8
+                    }
+                },
+                {
+                    "name": "Caption Black",
+                    "axes": {
+                        "wght": 900,
+                        "opsz": 8
+                    }
+                },
+                {
+                    "name": "SmText ExtraLight",
+                    "axes": {
+                        "wght": 200,
+                        "opsz": 16
+                    }
+                },
+                {
+                    "name": "SmText Light",
+                    "axes": {
+                        "wght": 300,
+                        "opsz": 16
+                    }
+                },
+                {
+                    "name": "SmText",
+                    "axes": {
+                        "wght": 400,
+                        "opsz": 16
+                    }
+                },
+                {
+                    "name": "SmText Semibold",
+                    "axes": {
+                        "wght": 600,
+                        "opsz": 16
+                    }
+                },
+                {
+                    "name": "SmText Bold",
+                    "axes": {
+                        "wght": 700,
+                        "opsz": 16
+                    }
+                },
+                {
+                    "name": "SmText Black",
+                    "axes": {
+                        "wght": 900,
+                        "opsz": 16
+                    }
+                },
+                {
+                    "name": "ExtraLight",
+                    "axes": {
+                        "wght": 200,
+                        "opsz": 20
+                    }
+                },
+                {
+                    "name": "Light",
+                    "axes": {
+                        "wght": 300,
+                        "opsz": 20
+                    }
+                },
+                {
+                    "name": "Regular",
+                    "axes": {
+                        "wght": 400,
+                        "opsz": 20
+                    }
+                },
+                {
+                    "name": "Semibold",
+                    "axes": {
+                        "wght": 600,
+                        "opsz": 20
+                    }
+                },
+                {
+                    "name": "Bold",
+                    "axes": {
+                        "wght": 700,
+                        "opsz": 20
+                    }
+                },
+                {
+                    "name": "Black",
+                    "axes": {
+                        "wght": 900,
+                        "opsz": 20
+                    }
+                },
+                {
+                    "name": "Subhead ExtraLight",
+                    "axes": {
+                        "wght": 200,
+                        "opsz": 32
+                    }
+                },
+                {
+                    "name": "Subhead Light",
+                    "axes": {
+                        "wght": 300,
+                        "opsz": 32
+                    }
+                },
+                {
+                    "name": "Subhead",
+                    "axes": {
+                        "wght": 400,
+                        "opsz": 32
+                    }
+                },
+                {
+                    "name": "Subhead Semibold",
+                    "axes": {
+                        "wght": 600,
+                        "opsz": 32
+                    }
+                },
+                {
+                    "name": "Subhead Bold",
+                    "axes": {
+                        "wght": 700,
+                        "opsz": 32
+                    }
+                },
+                {
+                    "name": "Subhead Black",
+                    "axes": {
+                        "wght": 900,
+                        "opsz": 32
+                    }
+                },
+                {
+                    "name": "Display ExtraLight",
+                    "axes": {
+                        "wght": 200,
+                        "opsz": 60
+                    }
+                },
+                {
+                    "name": "Display Light",
+                    "axes": {
+                        "wght": 300,
+                        "opsz": 60
+                    }
+                },
+                {
+                    "name": "Display",
+                    "axes": {
+                        "wght": 400,
+                        "opsz": 60
+                    }
+                },
+                {
+                    "name": "Display Semibold",
+                    "axes": {
+                        "wght": 600,
+                        "opsz": 60
+                    }
+                },
+                {
+                    "name": "Display Bold",
+                    "axes": {
+                        "wght": 700,
+                        "opsz": 60
+                    }
+                },
+                {
+                    "name": "Display Black",
+                    "axes": {
+                        "wght": 900,
+                        "opsz": 60
+                    }
+                }
+            ],
+            "tables": [
+                "BASE",
+                "GDEF",
+                "GPOS",
+                "GSUB",
+                "HVAR",
+                "MVAR",
+                "OS/2",
+                "STAT",
+                "avar",
+                "cmap",
+                "fvar",
+                "glyf",
+                "gvar",
+                "head",
+                "hhea",
+                "hmtx",
+                "loca",
+                "maxp",
+                "name",
+                "post"
+            ],
+            "GSUB_feature_tags": [
+                "aalt",
+                "c2sc",
+                "case",
+                "ccmp",
+                "dnom",
+                "frac",
+                "liga",
+                "lnum",
+                "locl",
+                "numr",
+                "onum",
+                "ordn",
+                "pnum",
+                "sinf",
+                "smcp",
+                "ss01",
+                "ss02",
+                "subs",
+                "sups",
+                "tnum",
+                "zero"
+            ],
+            "GPOS_feature_tags": [
+                "kern",
+                "mark",
+                "mkmk"
+            ],
+            "GSUB_feature_variation_count": 0,
+            "upstream_git_blob_sha1": "cca344bfa7707992bf39271ee999e385c3727de2"
+        },
+        {
+            "file": "fonts/source-serif-4/SourceSerif4Variable-Roman.otf",
+            "source": "source-serif-4",
+            "upstream": "https://github.com/adobe-fonts/source-serif/blob/2823e993c53fca27c5c8749f529b56a5a7c77b6b/VAR/SourceSerif4Variable-Roman.otf",
+            "sha256": "867b73c6a954a4a64616906d179f94572a748790a1d022ebeeff07f56ea0221a",
+            "bytes": 1884148,
+            "container": "sfnt",
+            "outlines": "CFF2",
+            "family": "Source Serif 4 Variable",
+            "subfamily": "Regular",
+            "name_ids": {
+                "1": "Source Serif 4 Variable",
+                "2": "Regular",
+                "6": "SourceSerif4Variable-Roman",
+                "16": null,
+                "17": null
+            },
+            "version": "Version 4.005;hotconv 1.1.0;makeotfexe 2.6.0",
+            "units_per_em": 1000,
+            "glyph_count": 1464,
+            "cmap_codepoint_count": 919,
+            "usWeightClass": 400,
+            "fsSelection": 64,
+            "axes": [
+                {
+                    "tag": "wght",
+                    "min": 200,
+                    "default": 400,
+                    "max": 900,
+                    "flags": 0
+                },
+                {
+                    "tag": "opsz",
+                    "min": 8,
+                    "default": 20,
+                    "max": 60,
+                    "flags": 0
+                }
+            ],
+            "named_instances": [
+                {
+                    "name": "Caption ExtraLight",
+                    "axes": {
+                        "wght": 200,
+                        "opsz": 8
+                    }
+                },
+                {
+                    "name": "Caption Light",
+                    "axes": {
+                        "wght": 300,
+                        "opsz": 8
+                    }
+                },
+                {
+                    "name": "Caption",
+                    "axes": {
+                        "wght": 400,
+                        "opsz": 8
+                    }
+                },
+                {
+                    "name": "Caption Semibold",
+                    "axes": {
+                        "wght": 600,
+                        "opsz": 8
+                    }
+                },
+                {
+                    "name": "Caption Bold",
+                    "axes": {
+                        "wght": 700,
+                        "opsz": 8
+                    }
+                },
+                {
+                    "name": "Caption Black",
+                    "axes": {
+                        "wght": 900,
+                        "opsz": 8
+                    }
+                },
+                {
+                    "name": "SmText ExtraLight",
+                    "axes": {
+                        "wght": 200,
+                        "opsz": 16
+                    }
+                },
+                {
+                    "name": "SmText Light",
+                    "axes": {
+                        "wght": 300,
+                        "opsz": 16
+                    }
+                },
+                {
+                    "name": "SmText",
+                    "axes": {
+                        "wght": 400,
+                        "opsz": 16
+                    }
+                },
+                {
+                    "name": "SmText Semibold",
+                    "axes": {
+                        "wght": 600,
+                        "opsz": 16
+                    }
+                },
+                {
+                    "name": "SmText Bold",
+                    "axes": {
+                        "wght": 700,
+                        "opsz": 16
+                    }
+                },
+                {
+                    "name": "SmText Black",
+                    "axes": {
+                        "wght": 900,
+                        "opsz": 16
+                    }
+                },
+                {
+                    "name": "ExtraLight",
+                    "axes": {
+                        "wght": 200,
+                        "opsz": 20
+                    }
+                },
+                {
+                    "name": "Light",
+                    "axes": {
+                        "wght": 300,
+                        "opsz": 20
+                    }
+                },
+                {
+                    "name": "Regular",
+                    "axes": {
+                        "wght": 400,
+                        "opsz": 20
+                    }
+                },
+                {
+                    "name": "Semibold",
+                    "axes": {
+                        "wght": 600,
+                        "opsz": 20
+                    }
+                },
+                {
+                    "name": "Bold",
+                    "axes": {
+                        "wght": 700,
+                        "opsz": 20
+                    }
+                },
+                {
+                    "name": "Black",
+                    "axes": {
+                        "wght": 900,
+                        "opsz": 20
+                    }
+                },
+                {
+                    "name": "Subhead ExtraLight",
+                    "axes": {
+                        "wght": 200,
+                        "opsz": 32
+                    }
+                },
+                {
+                    "name": "Subhead Light",
+                    "axes": {
+                        "wght": 300,
+                        "opsz": 32
+                    }
+                },
+                {
+                    "name": "Subhead",
+                    "axes": {
+                        "wght": 400,
+                        "opsz": 32
+                    }
+                },
+                {
+                    "name": "Subhead Semibold",
+                    "axes": {
+                        "wght": 600,
+                        "opsz": 32
+                    }
+                },
+                {
+                    "name": "Subhead Bold",
+                    "axes": {
+                        "wght": 700,
+                        "opsz": 32
+                    }
+                },
+                {
+                    "name": "Subhead Black",
+                    "axes": {
+                        "wght": 900,
+                        "opsz": 32
+                    }
+                },
+                {
+                    "name": "Display ExtraLight",
+                    "axes": {
+                        "wght": 200,
+                        "opsz": 60
+                    }
+                },
+                {
+                    "name": "Display Light",
+                    "axes": {
+                        "wght": 300,
+                        "opsz": 60
+                    }
+                },
+                {
+                    "name": "Display",
+                    "axes": {
+                        "wght": 400,
+                        "opsz": 60
+                    }
+                },
+                {
+                    "name": "Display Semibold",
+                    "axes": {
+                        "wght": 600,
+                        "opsz": 60
+                    }
+                },
+                {
+                    "name": "Display Bold",
+                    "axes": {
+                        "wght": 700,
+                        "opsz": 60
+                    }
+                },
+                {
+                    "name": "Display Black",
+                    "axes": {
+                        "wght": 900,
+                        "opsz": 60
+                    }
+                }
+            ],
+            "tables": [
+                "BASE",
+                "CFF2",
+                "DSIG",
+                "GDEF",
+                "GPOS",
+                "GSUB",
+                "HVAR",
+                "MVAR",
+                "OS/2",
+                "STAT",
+                "avar",
+                "cmap",
+                "fvar",
+                "head",
+                "hhea",
+                "hmtx",
+                "maxp",
+                "name",
+                "post"
+            ],
+            "GSUB_feature_tags": [
+                "aalt",
+                "c2sc",
+                "case",
+                "ccmp",
+                "dnom",
+                "frac",
+                "liga",
+                "lnum",
+                "locl",
+                "numr",
+                "onum",
+                "ordn",
+                "pnum",
+                "sinf",
+                "smcp",
+                "ss01",
+                "ss02",
+                "subs",
+                "sups",
+                "tnum",
+                "zero"
+            ],
+            "GPOS_feature_tags": [
+                "kern",
+                "mark",
+                "mkmk"
+            ],
+            "GSUB_feature_variation_count": 0,
+            "upstream_git_blob_sha1": "dda52e9d2b13bc834d57a306b7ce7f6386a86f41"
+        },
+        {
+            "file": "fonts/source-serif-4/SourceSerif4Variable-Roman.otf.woff2",
+            "source": "source-serif-4",
+            "upstream": "https://github.com/adobe-fonts/source-serif/blob/2823e993c53fca27c5c8749f529b56a5a7c77b6b/WOFF2/VAR/SourceSerif4Variable-Roman.otf.woff2",
+            "sha256": "f146ee102dddcc5bc7a2cf4af5bcf129832195941b92bd0a512626f390688c1e",
+            "bytes": 426716,
+            "container": "woff2",
+            "outlines": "CFF2",
+            "family": "Source Serif 4 Variable",
+            "subfamily": "Regular",
+            "name_ids": {
+                "1": "Source Serif 4 Variable",
+                "2": "Regular",
+                "6": "SourceSerif4Variable-Roman",
+                "16": null,
+                "17": null
+            },
+            "version": "Version 4.005;hotconv 1.1.0;makeotfexe 2.6.0",
+            "units_per_em": 1000,
+            "glyph_count": 1464,
+            "cmap_codepoint_count": 919,
+            "usWeightClass": 400,
+            "fsSelection": 64,
+            "axes": [
+                {
+                    "tag": "wght",
+                    "min": 200,
+                    "default": 400,
+                    "max": 900,
+                    "flags": 0
+                },
+                {
+                    "tag": "opsz",
+                    "min": 8,
+                    "default": 20,
+                    "max": 60,
+                    "flags": 0
+                }
+            ],
+            "named_instances": [
+                {
+                    "name": "Caption ExtraLight",
+                    "axes": {
+                        "wght": 200,
+                        "opsz": 8
+                    }
+                },
+                {
+                    "name": "Caption Light",
+                    "axes": {
+                        "wght": 300,
+                        "opsz": 8
+                    }
+                },
+                {
+                    "name": "Caption",
+                    "axes": {
+                        "wght": 400,
+                        "opsz": 8
+                    }
+                },
+                {
+                    "name": "Caption Semibold",
+                    "axes": {
+                        "wght": 600,
+                        "opsz": 8
+                    }
+                },
+                {
+                    "name": "Caption Bold",
+                    "axes": {
+                        "wght": 700,
+                        "opsz": 8
+                    }
+                },
+                {
+                    "name": "Caption Black",
+                    "axes": {
+                        "wght": 900,
+                        "opsz": 8
+                    }
+                },
+                {
+                    "name": "SmText ExtraLight",
+                    "axes": {
+                        "wght": 200,
+                        "opsz": 16
+                    }
+                },
+                {
+                    "name": "SmText Light",
+                    "axes": {
+                        "wght": 300,
+                        "opsz": 16
+                    }
+                },
+                {
+                    "name": "SmText",
+                    "axes": {
+                        "wght": 400,
+                        "opsz": 16
+                    }
+                },
+                {
+                    "name": "SmText Semibold",
+                    "axes": {
+                        "wght": 600,
+                        "opsz": 16
+                    }
+                },
+                {
+                    "name": "SmText Bold",
+                    "axes": {
+                        "wght": 700,
+                        "opsz": 16
+                    }
+                },
+                {
+                    "name": "SmText Black",
+                    "axes": {
+                        "wght": 900,
+                        "opsz": 16
+                    }
+                },
+                {
+                    "name": "ExtraLight",
+                    "axes": {
+                        "wght": 200,
+                        "opsz": 20
+                    }
+                },
+                {
+                    "name": "Light",
+                    "axes": {
+                        "wght": 300,
+                        "opsz": 20
+                    }
+                },
+                {
+                    "name": "Regular",
+                    "axes": {
+                        "wght": 400,
+                        "opsz": 20
+                    }
+                },
+                {
+                    "name": "Semibold",
+                    "axes": {
+                        "wght": 600,
+                        "opsz": 20
+                    }
+                },
+                {
+                    "name": "Bold",
+                    "axes": {
+                        "wght": 700,
+                        "opsz": 20
+                    }
+                },
+                {
+                    "name": "Black",
+                    "axes": {
+                        "wght": 900,
+                        "opsz": 20
+                    }
+                },
+                {
+                    "name": "Subhead ExtraLight",
+                    "axes": {
+                        "wght": 200,
+                        "opsz": 32
+                    }
+                },
+                {
+                    "name": "Subhead Light",
+                    "axes": {
+                        "wght": 300,
+                        "opsz": 32
+                    }
+                },
+                {
+                    "name": "Subhead",
+                    "axes": {
+                        "wght": 400,
+                        "opsz": 32
+                    }
+                },
+                {
+                    "name": "Subhead Semibold",
+                    "axes": {
+                        "wght": 600,
+                        "opsz": 32
+                    }
+                },
+                {
+                    "name": "Subhead Bold",
+                    "axes": {
+                        "wght": 700,
+                        "opsz": 32
+                    }
+                },
+                {
+                    "name": "Subhead Black",
+                    "axes": {
+                        "wght": 900,
+                        "opsz": 32
+                    }
+                },
+                {
+                    "name": "Display ExtraLight",
+                    "axes": {
+                        "wght": 200,
+                        "opsz": 60
+                    }
+                },
+                {
+                    "name": "Display Light",
+                    "axes": {
+                        "wght": 300,
+                        "opsz": 60
+                    }
+                },
+                {
+                    "name": "Display",
+                    "axes": {
+                        "wght": 400,
+                        "opsz": 60
+                    }
+                },
+                {
+                    "name": "Display Semibold",
+                    "axes": {
+                        "wght": 600,
+                        "opsz": 60
+                    }
+                },
+                {
+                    "name": "Display Bold",
+                    "axes": {
+                        "wght": 700,
+                        "opsz": 60
+                    }
+                },
+                {
+                    "name": "Display Black",
+                    "axes": {
+                        "wght": 900,
+                        "opsz": 60
+                    }
+                }
+            ],
+            "tables": [
+                "BASE",
+                "CFF2",
+                "GDEF",
+                "GPOS",
+                "GSUB",
+                "HVAR",
+                "MVAR",
+                "OS/2",
+                "STAT",
+                "avar",
+                "cmap",
+                "fvar",
+                "head",
+                "hhea",
+                "hmtx",
+                "maxp",
+                "name",
+                "post"
+            ],
+            "GSUB_feature_tags": [
+                "aalt",
+                "c2sc",
+                "case",
+                "ccmp",
+                "dnom",
+                "frac",
+                "liga",
+                "lnum",
+                "locl",
+                "numr",
+                "onum",
+                "ordn",
+                "pnum",
+                "sinf",
+                "smcp",
+                "ss01",
+                "ss02",
+                "subs",
+                "sups",
+                "tnum",
+                "zero"
+            ],
+            "GPOS_feature_tags": [
+                "kern",
+                "mark",
+                "mkmk"
+            ],
+            "GSUB_feature_variation_count": 0,
+            "upstream_git_blob_sha1": "b5304ddc1df2f4dad3ef40a70d827f3ad3e9fa07"
+        },
+        {
+            "file": "fonts/source-serif-4/SourceSerif4-BoldIt.ttf",
+            "source": "source-serif-4",
+            "upstream": "https://github.com/adobe-fonts/source-serif/blob/2823e993c53fca27c5c8749f529b56a5a7c77b6b/TTF/SourceSerif4-BoldIt.ttf",
+            "sha256": "7b215b37f8873f5579f3f8d2ded3ca7c588e2f435cd996605ebfc5befe2cd5eb",
+            "bytes": 191832,
+            "container": "sfnt",
+            "outlines": "glyf",
+            "family": "Source Serif 4",
+            "subfamily": "Bold Italic",
+            "name_ids": {
+                "1": "Source Serif 4",
+                "2": "Bold Italic",
+                "6": "SourceSerif4-BoldIt",
+                "16": null,
+                "17": null
+            },
+            "version": "Version 4.005;hotconv 1.1.0;makeotfexe 2.6.0",
+            "units_per_em": 1000,
+            "glyph_count": 1093,
+            "cmap_codepoint_count": 919,
+            "usWeightClass": 700,
+            "fsSelection": 33,
+            "axes": [ ],
+            "named_instances": [ ],
+            "tables": [
+                "BASE",
+                "DSIG",
+                "GDEF",
+                "GPOS",
+                "GSUB",
+                "OS/2",
+                "cmap",
+                "glyf",
+                "head",
+                "hhea",
+                "hmtx",
+                "loca",
+                "maxp",
+                "name",
+                "post"
+            ],
+            "GSUB_feature_tags": [
+                "aalt",
+                "case",
+                "ccmp",
+                "dnom",
+                "frac",
+                "liga",
+                "lnum",
+                "locl",
+                "numr",
+                "onum",
+                "ordn",
+                "pnum",
+                "sinf",
+                "ss01",
+                "ss02",
+                "ss03",
+                "subs",
+                "sups",
+                "tnum",
+                "zero"
+            ],
+            "GPOS_feature_tags": [
+                "kern",
+                "mark",
+                "mkmk",
+                "size"
+            ],
+            "GSUB_feature_variation_count": 0,
+            "upstream_git_blob_sha1": "40f3863f36edab3fa46a22e16a196f487b3df240"
+        },
+        {
+            "file": "fonts/source-serif-4/SourceSerif4Variable-Italic.otf.woff2",
+            "source": "source-serif-4",
+            "upstream": "https://github.com/adobe-fonts/source-serif/blob/2823e993c53fca27c5c8749f529b56a5a7c77b6b/WOFF2/VAR/SourceSerif4Variable-Italic.otf.woff2",
+            "sha256": "da0aa4649d3a48d10809ee4c55099abe797653abfceda94abd31b2f42a3e0f0f",
+            "bytes": 328372,
+            "container": "woff2",
+            "outlines": "CFF2",
+            "family": "Source Serif 4 Variable",
+            "subfamily": "Italic",
+            "name_ids": {
+                "1": "Source Serif 4 Variable",
+                "2": "Italic",
+                "6": "SourceSerif4Variable-Italic",
+                "16": null,
+                "17": null
+            },
+            "version": "Version 4.005;hotconv 1.1.0;makeotfexe 2.6.0",
+            "units_per_em": 1000,
+            "glyph_count": 1093,
+            "cmap_codepoint_count": 918,
+            "usWeightClass": 400,
+            "fsSelection": 1,
+            "axes": [
+                {
+                    "tag": "wght",
+                    "min": 200,
+                    "default": 400,
+                    "max": 900,
+                    "flags": 0
+                },
+                {
+                    "tag": "opsz",
+                    "min": 8,
+                    "default": 20,
+                    "max": 60,
+                    "flags": 0
+                }
+            ],
+            "named_instances": [
+                {
+                    "name": "Caption ExtraLight Italic",
+                    "axes": {
+                        "wght": 200,
+                        "opsz": 8
+                    }
+                },
+                {
+                    "name": "Caption Light Italic",
+                    "axes": {
+                        "wght": 300,
+                        "opsz": 8
+                    }
+                },
+                {
+                    "name": "Caption Italic",
+                    "axes": {
+                        "wght": 400,
+                        "opsz": 8
+                    }
+                },
+                {
+                    "name": "Caption Semibold Italic",
+                    "axes": {
+                        "wght": 600,
+                        "opsz": 8
+                    }
+                },
+                {
+                    "name": "Caption Bold Italic",
+                    "axes": {
+                        "wght": 700,
+                        "opsz": 8
+                    }
+                },
+                {
+                    "name": "Caption Black Italic",
+                    "axes": {
+                        "wght": 900,
+                        "opsz": 8
+                    }
+                },
+                {
+                    "name": "SmText ExtraLight Italic",
+                    "axes": {
+                        "wght": 200,
+                        "opsz": 16
+                    }
+                },
+                {
+                    "name": "SmText Light Italic",
+                    "axes": {
+                        "wght": 300,
+                        "opsz": 16
+                    }
+                },
+                {
+                    "name": "SmText Italic",
+                    "axes": {
+                        "wght": 400,
+                        "opsz": 16
+                    }
+                },
+                {
+                    "name": "SmText Semibold Italic",
+                    "axes": {
+                        "wght": 600,
+                        "opsz": 16
+                    }
+                },
+                {
+                    "name": "SmText Bold Italic",
+                    "axes": {
+                        "wght": 700,
+                        "opsz": 16
+                    }
+                },
+                {
+                    "name": "SmText Black Italic",
+                    "axes": {
+                        "wght": 900,
+                        "opsz": 16
+                    }
+                },
+                {
+                    "name": "ExtraLight Italic",
+                    "axes": {
+                        "wght": 200,
+                        "opsz": 20
+                    }
+                },
+                {
+                    "name": "Light Italic",
+                    "axes": {
+                        "wght": 300,
+                        "opsz": 20
+                    }
+                },
+                {
+                    "name": "Italic",
+                    "axes": {
+                        "wght": 400,
+                        "opsz": 20
+                    }
+                },
+                {
+                    "name": "Semibold Italic",
+                    "axes": {
+                        "wght": 600,
+                        "opsz": 20
+                    }
+                },
+                {
+                    "name": "Bold Italic",
+                    "axes": {
+                        "wght": 700,
+                        "opsz": 20
+                    }
+                },
+                {
+                    "name": "Black Italic",
+                    "axes": {
+                        "wght": 900,
+                        "opsz": 20
+                    }
+                },
+                {
+                    "name": "Subhead ExtraLight Italic",
+                    "axes": {
+                        "wght": 200,
+                        "opsz": 32
+                    }
+                },
+                {
+                    "name": "Subhead Light Italic",
+                    "axes": {
+                        "wght": 300,
+                        "opsz": 32
+                    }
+                },
+                {
+                    "name": "Subhead Italic",
+                    "axes": {
+                        "wght": 400,
+                        "opsz": 32
+                    }
+                },
+                {
+                    "name": "Subhead Semibold Italic",
+                    "axes": {
+                        "wght": 600,
+                        "opsz": 32
+                    }
+                },
+                {
+                    "name": "Subhead Bold Italic",
+                    "axes": {
+                        "wght": 700,
+                        "opsz": 32
+                    }
+                },
+                {
+                    "name": "Subhead Black Italic",
+                    "axes": {
+                        "wght": 900,
+                        "opsz": 32
+                    }
+                },
+                {
+                    "name": "Display ExtraLight Italic",
+                    "axes": {
+                        "wght": 200,
+                        "opsz": 60
+                    }
+                },
+                {
+                    "name": "Display Light Italic",
+                    "axes": {
+                        "wght": 300,
+                        "opsz": 60
+                    }
+                },
+                {
+                    "name": "Display Italic",
+                    "axes": {
+                        "wght": 400,
+                        "opsz": 60
+                    }
+                },
+                {
+                    "name": "Display Semibold Italic",
+                    "axes": {
+                        "wght": 600,
+                        "opsz": 60
+                    }
+                },
+                {
+                    "name": "Display Bold Italic",
+                    "axes": {
+                        "wght": 700,
+                        "opsz": 60
+                    }
+                },
+                {
+                    "name": "Display Black Italic",
+                    "axes": {
+                        "wght": 900,
+                        "opsz": 60
+                    }
+                }
+            ],
+            "tables": [
+                "BASE",
+                "CFF2",
+                "GDEF",
+                "GPOS",
+                "GSUB",
+                "HVAR",
+                "MVAR",
+                "OS/2",
+                "STAT",
+                "avar",
+                "cmap",
+                "fvar",
+                "head",
+                "hhea",
+                "hmtx",
+                "maxp",
+                "name",
+                "post"
+            ],
+            "GSUB_feature_tags": [
+                "aalt",
+                "case",
+                "ccmp",
+                "dnom",
+                "frac",
+                "liga",
+                "lnum",
+                "locl",
+                "numr",
+                "onum",
+                "ordn",
+                "pnum",
+                "sinf",
+                "ss01",
+                "ss02",
+                "ss03",
+                "subs",
+                "sups",
+                "tnum",
+                "zero"
+            ],
+            "GPOS_feature_tags": [
+                "kern",
+                "mark",
+                "mkmk"
+            ],
+            "GSUB_feature_variation_count": 0,
+            "upstream_git_blob_sha1": "53945e3a245bf35ad08b605ee2467a2071f2dad8"
+        },
+        {
+            "file": "fonts/fraunces/Fraunces-Variable.ttf",
+            "source": "fraunces",
+            "upstream": "https://github.com/googlefonts/fraunces/blob/ad58030f7daa4d12f14f4c059b7ed1205e28105c/fonts/Fraunces%5BSOFT%2CWONK%2Copsz%2Cwght%5D.ttf",
+            "sha256": "65467c7b41d9e1fcaa96b8634d3f3c617a4e6ba64f1cef613f6af6c29be372b5",
+            "bytes": 358600,
+            "container": "sfnt",
+            "outlines": "glyf",
+            "family": "Fraunces",
+            "subfamily": "Black",
+            "name_ids": {
+                "1": "Fraunces",
+                "2": "Regular",
+                "6": "Fraunces-9ptBlack",
+                "16": "Fraunces",
+                "17": "Black"
+            },
+            "version": "Version 1.001;[d6d385783]",
+            "units_per_em": 2000,
+            "glyph_count": 698,
+            "cmap_codepoint_count": 624,
+            "usWeightClass": 900,
+            "fsSelection": 192,
+            "axes": [
+                {
+                    "tag": "opsz",
+                    "min": 9,
+                    "default": 9,
+                    "max": 144,
+                    "flags": 0
+                },
+                {
+                    "tag": "wght",
+                    "min": 100,
+                    "default": 900,
+                    "max": 900,
+                    "flags": 0
+                },
+                {
+                    "tag": "SOFT",
+                    "min": 0,
+                    "default": 0,
+                    "max": 100,
+                    "flags": 0
+                },
+                {
+                    "tag": "WONK",
+                    "min": 0,
+                    "default": 1,
+                    "max": 1,
+                    "flags": 0
+                }
+            ],
+            "named_instances": [
+                {
+                    "name": "Thin",
+                    "axes": {
+                        "opsz": 9,
+                        "wght": 100,
+                        "SOFT": 0,
+                        "WONK": 1
+                    }
+                },
+                {
+                    "name": "Light",
+                    "axes": {
+                        "opsz": 9,
+                        "wght": 300,
+                        "SOFT": 0,
+                        "WONK": 1
+                    }
+                },
+                {
+                    "name": "Regular",
+                    "axes": {
+                        "opsz": 9,
+                        "wght": 400,
+                        "SOFT": 0,
+                        "WONK": 1
+                    }
+                },
+                {
+                    "name": "SemiBold",
+                    "axes": {
+                        "opsz": 9,
+                        "wght": 600,
+                        "SOFT": 0,
+                        "WONK": 1
+                    }
+                },
+                {
+                    "name": "Bold",
+                    "axes": {
+                        "opsz": 9,
+                        "wght": 700,
+                        "SOFT": 0,
+                        "WONK": 1
+                    }
+                },
+                {
+                    "name": "Black",
+                    "axes": {
+                        "opsz": 9,
+                        "wght": 900,
+                        "SOFT": 0,
+                        "WONK": 1
+                    }
+                }
+            ],
+            "tables": [
+                "DSIG",
+                "GDEF",
+                "GPOS",
+                "GSUB",
+                "HVAR",
+                "OS/2",
+                "STAT",
+                "avar",
+                "cmap",
+                "fvar",
+                "gasp",
+                "glyf",
+                "gvar",
+                "head",
+                "hhea",
+                "hmtx",
+                "loca",
+                "maxp",
+                "name",
+                "post",
+                "prep"
+            ],
+            "GSUB_feature_tags": [
+                "case",
+                "liga",
+                "rvrn",
+                "ss01"
+            ],
+            "GPOS_feature_tags": [
+                "kern"
+            ],
+            "GSUB_feature_variation_count": 2,
+            "upstream_git_blob_sha1": "4aa960479db0cb8c06e731d4672462d6b8825760"
+        },
+        {
+            "file": "fonts/noto-naskh-arabic/NotoNaskhArabic-Regular.ttf",
+            "source": "noto-naskh-arabic",
+            "upstream": "https://github.com/notofonts/noto-fonts/blob/ffebf8c1ee449e544955a7e813c54f9b73848eac/hinted/ttf/NotoNaskhArabic/NotoNaskhArabic-Regular.ttf",
+            "sha256": "2f4b88e6ee50fa82c617e2d1d4ba18281cb1c6cd71c3af3ec64970c23995db4b",
+            "bytes": 178388,
+            "container": "sfnt",
+            "outlines": "glyf",
+            "family": "Noto Naskh Arabic",
+            "subfamily": "Regular",
+            "name_ids": {
+                "1": "Noto Naskh Arabic",
+                "2": "Regular",
+                "6": "NotoNaskhArabic-Regular",
+                "16": null,
+                "17": null
+            },
+            "version": "Version 2.012; ttfautohint (v1.8) -l 8 -r 50 -G 200 -x 14 -D arab -f none -a qsq -X \"\"",
+            "units_per_em": 1000,
+            "glyph_count": 1614,
+            "cmap_codepoint_count": 1123,
+            "usWeightClass": 400,
+            "fsSelection": 192,
+            "axes": [ ],
+            "named_instances": [ ],
+            "tables": [
+                "DSIG",
+                "GDEF",
+                "GPOS",
+                "GSUB",
+                "OS/2",
+                "cmap",
+                "cvt ",
+                "fpgm",
+                "gasp",
+                "glyf",
+                "head",
+                "hhea",
+                "hmtx",
+                "loca",
+                "maxp",
+                "name",
+                "post",
+                "prep"
+            ],
+            "GSUB_feature_tags": [
+                "aalt",
+                "ccmp",
+                "dlig",
+                "fina",
+                "init",
+                "liga",
+                "locl",
+                "medi",
+                "rlig",
+                "tnum"
+            ],
+            "GPOS_feature_tags": [
+                "mark",
+                "mkmk"
+            ],
+            "GSUB_feature_variation_count": 0,
+            "upstream_git_blob_sha1": "0259f6672e2a55a2de7a08ccca8c1eb763e585f3"
+        }
+    ],
+    "paired_woff2_inputs": [
+        {
+            "sfnt": "fonts/source-serif-4/SourceSerif4-Regular.ttf",
+            "woff2": "fonts/source-serif-4/SourceSerif4-Regular.ttf.woff2"
+        },
+        {
+            "sfnt": "fonts/source-serif-4/SourceSerif4-Regular.otf",
+            "woff2": "fonts/source-serif-4/SourceSerif4-Regular.otf.woff2"
+        },
+        {
+            "sfnt": "fonts/source-serif-4/SourceSerif4Variable-Roman.ttf",
+            "woff2": "fonts/source-serif-4/SourceSerif4Variable-Roman.ttf.woff2"
+        },
+        {
+            "sfnt": "fonts/source-serif-4/SourceSerif4Variable-Roman.otf",
+            "woff2": "fonts/source-serif-4/SourceSerif4Variable-Roman.otf.woff2"
+        }
+    ],
+    "checks": {
+        "fonttools_version": "4.57.0",
+        "harfbuzz_version": "10.2.0",
+        "ots_version": "9.3.0",
+        "ots_passed": 12,
+        "shaping_runs": 122,
+        "outline_measurements": 86
+    },
+    "use": [
+        "All 12 files are unmodified upstream binaries. The Fraunces file has a simpler local filename. Original filenames, immutable upstream URLs, hashes and license notices are recorded here.",
+        "For WOFF2 decoding, use each paired SFNT as the reference. For encoding, decode your new WOFF2 using an independent implementation and run the same cases. Different Brotli streams, table packing and checksums can represent the same font.",
+        "The exact results in expectations.json belong to the specified input file, HarfBuzz version, direction, script, language, feature settings and user-space axis coordinates. Shaping records use output glyph order and UTF-8 byte cluster offsets. Names are FontTools glyph names and can be synthesized.",
+        "For cross-outline conversion, test your output against the source input at each location. Preserve GIDs if that is your API contract, or translate IDs using your glyph map. Compare advances, positioning, and unhinted outline geometry with a declared tolerance. Different upstream outline flavors are independent builds.",
+        "The corpus contains positive, copyright-licensed fonts. Invalid-input behavior and malformed containers need a separate negative-test corpus."
+    ]
+}

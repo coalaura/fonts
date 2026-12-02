@@ -1,0 +1,6135 @@
+{
+    "schema": 1,
+    "fonttools_version": "4.57.0",
+    "harfbuzz_version": "10.2.0",
+    "shaping_columns": [
+        "glyph_id",
+        "glyph_name",
+        "utf8_byte_cluster",
+        "x_advance",
+        "y_advance",
+        "x_offset",
+        "y_offset"
+    ],
+    "shaping_units": "Design units (HarfBuzz scale = units_per_em). Default grapheme cluster level. Unspecified OpenType features use HarfBuzz defaults. Unspecified axes use font defaults.",
+    "outline_units": "FontTools BoundsPen unhinted geometric bounds [xMin,yMin,xMax,yMax] in design units. Coordinates shown to 4 decimal places.",
+    "cases": {
+        "fi.default": {
+            "text": "fi",
+            "direction": "ltr",
+            "script": "Latn",
+            "language": "en",
+            "features": { },
+            "axes": { }
+        },
+        "fi.liga-off": {
+            "text": "fi",
+            "direction": "ltr",
+            "script": "Latn",
+            "language": "en",
+            "features": {
+                "liga": 0
+            },
+            "axes": { }
+        },
+        "AV.default": {
+            "text": "AV",
+            "direction": "ltr",
+            "script": "Latn",
+            "language": "en",
+            "features": { },
+            "axes": { }
+        },
+        "AV.kern-off": {
+            "text": "AV",
+            "direction": "ltr",
+            "script": "Latn",
+            "language": "en",
+            "features": {
+                "kern": 0
+            },
+            "axes": { }
+        },
+        "caps.default": {
+            "text": "abc",
+            "direction": "ltr",
+            "script": "Latn",
+            "language": "en",
+            "features": { },
+            "axes": { }
+        },
+        "caps.smcp-on": {
+            "text": "abc",
+            "direction": "ltr",
+            "script": "Latn",
+            "language": "en",
+            "features": {
+                "smcp": 1
+            },
+            "axes": { }
+        },
+        "digits.default": {
+            "text": "012",
+            "direction": "ltr",
+            "script": "Latn",
+            "language": "en",
+            "features": { },
+            "axes": { }
+        },
+        "digits.onum-on": {
+            "text": "012",
+            "direction": "ltr",
+            "script": "Latn",
+            "language": "en",
+            "features": {
+                "onum": 1
+            },
+            "axes": { }
+        },
+        "fraction.default": {
+            "text": "1/2",
+            "direction": "ltr",
+            "script": "Latn",
+            "language": "en",
+            "features": { },
+            "axes": { }
+        },
+        "fraction.frac-on": {
+            "text": "1/2",
+            "direction": "ltr",
+            "script": "Latn",
+            "language": "en",
+            "features": {
+                "frac": 1
+            },
+            "axes": { }
+        },
+        "serif.light-small": {
+            "text": "Hamburgefonstiv",
+            "direction": "ltr",
+            "script": "Latn",
+            "language": "en",
+            "features": { },
+            "axes": {
+                "wght": 200,
+                "opsz": 8
+            }
+        },
+        "serif.interior": {
+            "text": "Hamburgefonstiv",
+            "direction": "ltr",
+            "script": "Latn",
+            "language": "en",
+            "features": { },
+            "axes": {
+                "wght": 550,
+                "opsz": 32
+            }
+        },
+        "serif.heavy-large": {
+            "text": "Hamburgefonstiv",
+            "direction": "ltr",
+            "script": "Latn",
+            "language": "en",
+            "features": { },
+            "axes": {
+                "wght": 900,
+                "opsz": 60
+            }
+        },
+        "wonk.off": {
+            "text": "hkmn",
+            "direction": "ltr",
+            "script": "Latn",
+            "language": "en",
+            "features": { },
+            "axes": {
+                "wght": 400,
+                "opsz": 72,
+                "WONK": 0
+            }
+        },
+        "wonk.on": {
+            "text": "hkmn",
+            "direction": "ltr",
+            "script": "Latn",
+            "language": "en",
+            "features": { },
+            "axes": {
+                "wght": 400,
+                "opsz": 72,
+                "WONK": 1
+            }
+        },
+        "wonk.small-optical": {
+            "text": "hkmn",
+            "direction": "ltr",
+            "script": "Latn",
+            "language": "en",
+            "features": { },
+            "axes": {
+                "wght": 400,
+                "opsz": 9,
+                "WONK": 1
+            }
+        },
+        "arabic.joining": {
+            "text": "سلام",
+            "direction": "rtl",
+            "script": "Arab",
+            "language": "ar",
+            "features": { },
+            "axes": { }
+        },
+        "arabic.lamalef": {
+            "text": "لا",
+            "direction": "rtl",
+            "script": "Arab",
+            "language": "ar",
+            "features": { },
+            "axes": { }
+        },
+        "arabic.marks": {
+            "text": "بِسْمِ",
+            "direction": "rtl",
+            "script": "Arab",
+            "language": "ar",
+            "features": { },
+            "axes": { }
+        },
+        "arabic.marks-off": {
+            "text": "بِسْمِ",
+            "direction": "rtl",
+            "script": "Arab",
+            "language": "ar",
+            "features": {
+                "mark": 0,
+                "mkmk": 0
+            },
+            "axes": { }
+        }
+    },
+    "expected": {
+        "fonts/source-serif-4/SourceSerif4-Regular.ttf": {
+            "shape": {
+                "fi.default": [
+                    [
+                        417,
+                        "f_i",
+                        0,
+                        607,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "fi.liga-off": [
+                    [
+                        33,
+                        "f",
+                        0,
+                        384,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        36,
+                        "i",
+                        1,
+                        298,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "AV.default": [
+                    [
+                        2,
+                        "A",
+                        0,
+                        545,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        23,
+                        "V",
+                        1,
+                        674,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "AV.kern-off": [
+                    [
+                        2,
+                        "A",
+                        0,
+                        664,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        23,
+                        "V",
+                        1,
+                        674,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "caps.default": [
+                    [
+                        28,
+                        "a",
+                        0,
+                        509,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        29,
+                        "b",
+                        1,
+                        577,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        30,
+                        "c",
+                        2,
+                        488,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "caps.smcp-on": [
+                    [
+                        1113,
+                        "A.sc",
+                        0,
+                        589,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        1114,
+                        "B.sc",
+                        1,
+                        593,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        1115,
+                        "C.sc",
+                        2,
+                        585,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "digits.default": [
+                    [
+                        428,
+                        "zero",
+                        0,
+                        500,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        429,
+                        "one",
+                        1,
+                        500,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        430,
+                        "two",
+                        2,
+                        500,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "digits.onum-on": [
+                    [
+                        449,
+                        "zero.tosf",
+                        0,
+                        500,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        450,
+                        "one.tosf",
+                        1,
+                        500,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        451,
+                        "two.tosf",
+                        2,
+                        500,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "fraction.default": [
+                    [
+                        429,
+                        "one",
+                        0,
+                        500,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        530,
+                        "slash",
+                        1,
+                        330,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        430,
+                        "two",
+                        2,
+                        500,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "fraction.frac-on": [
+                    [
+                        600,
+                        "one.numr",
+                        0,
+                        370,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        696,
+                        "slash.frac",
+                        1,
+                        140,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        585,
+                        "two.dnom",
+                        2,
+                        370,
+                        0,
+                        0,
+                        0
+                    ]
+                ]
+            },
+            "outlines": [
+                {
+                    "axes": { },
+                    "glyphs": {
+                        "H": {
+                            "gid": 9,
+                            "bbox": [
+                                44,
+                                0,
+                                744,
+                                670
+                            ],
+                            "advance": 788
+                        },
+                        "o": {
+                            "gid": 42,
+                            "bbox": [
+                                45,
+                                -13,
+                                504,
+                                488
+                            ],
+                            "advance": 549
+                        },
+                        "é": {
+                            "gid": 264,
+                            "bbox": [
+                                45,
+                                -13,
+                                469,
+                                758
+                            ],
+                            "advance": 510
+                        }
+                    }
+                }
+            ]
+        },
+        "fonts/source-serif-4/SourceSerif4-Regular.ttf.woff2": {
+            "shape": {
+                "fi.default": [
+                    [
+                        417,
+                        "f_i",
+                        0,
+                        607,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "fi.liga-off": [
+                    [
+                        33,
+                        "f",
+                        0,
+                        384,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        36,
+                        "i",
+                        1,
+                        298,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "AV.default": [
+                    [
+                        2,
+                        "A",
+                        0,
+                        545,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        23,
+                        "V",
+                        1,
+                        674,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "AV.kern-off": [
+                    [
+                        2,
+                        "A",
+                        0,
+                        664,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        23,
+                        "V",
+                        1,
+                        674,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "caps.default": [
+                    [
+                        28,
+                        "a",
+                        0,
+                        509,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        29,
+                        "b",
+                        1,
+                        577,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        30,
+                        "c",
+                        2,
+                        488,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "caps.smcp-on": [
+                    [
+                        1113,
+                        "A.sc",
+                        0,
+                        589,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        1114,
+                        "B.sc",
+                        1,
+                        593,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        1115,
+                        "C.sc",
+                        2,
+                        585,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "digits.default": [
+                    [
+                        428,
+                        "zero",
+                        0,
+                        500,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        429,
+                        "one",
+                        1,
+                        500,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        430,
+                        "two",
+                        2,
+                        500,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "digits.onum-on": [
+                    [
+                        449,
+                        "zero.tosf",
+                        0,
+                        500,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        450,
+                        "one.tosf",
+                        1,
+                        500,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        451,
+                        "two.tosf",
+                        2,
+                        500,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "fraction.default": [
+                    [
+                        429,
+                        "one",
+                        0,
+                        500,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        530,
+                        "slash",
+                        1,
+                        330,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        430,
+                        "two",
+                        2,
+                        500,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "fraction.frac-on": [
+                    [
+                        600,
+                        "one.numr",
+                        0,
+                        370,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        696,
+                        "slash.frac",
+                        1,
+                        140,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        585,
+                        "two.dnom",
+                        2,
+                        370,
+                        0,
+                        0,
+                        0
+                    ]
+                ]
+            },
+            "outlines": [
+                {
+                    "axes": { },
+                    "glyphs": {
+                        "H": {
+                            "gid": 9,
+                            "bbox": [
+                                44,
+                                0,
+                                744,
+                                670
+                            ],
+                            "advance": 788
+                        },
+                        "o": {
+                            "gid": 42,
+                            "bbox": [
+                                45,
+                                -13,
+                                504,
+                                488
+                            ],
+                            "advance": 549
+                        },
+                        "é": {
+                            "gid": 264,
+                            "bbox": [
+                                45,
+                                -13,
+                                469,
+                                758
+                            ],
+                            "advance": 510
+                        }
+                    }
+                }
+            ]
+        },
+        "fonts/source-serif-4/SourceSerif4-Regular.otf": {
+            "shape": {
+                "fi.default": [
+                    [
+                        417,
+                        "f_i",
+                        0,
+                        607,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "fi.liga-off": [
+                    [
+                        33,
+                        "f",
+                        0,
+                        384,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        36,
+                        "i",
+                        1,
+                        298,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "AV.default": [
+                    [
+                        2,
+                        "A",
+                        0,
+                        545,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        23,
+                        "V",
+                        1,
+                        674,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "AV.kern-off": [
+                    [
+                        2,
+                        "A",
+                        0,
+                        664,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        23,
+                        "V",
+                        1,
+                        674,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "caps.default": [
+                    [
+                        28,
+                        "a",
+                        0,
+                        509,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        29,
+                        "b",
+                        1,
+                        577,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        30,
+                        "c",
+                        2,
+                        488,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "caps.smcp-on": [
+                    [
+                        1113,
+                        "A.sc",
+                        0,
+                        589,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        1114,
+                        "B.sc",
+                        1,
+                        593,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        1115,
+                        "C.sc",
+                        2,
+                        585,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "digits.default": [
+                    [
+                        428,
+                        "zero",
+                        0,
+                        500,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        429,
+                        "one",
+                        1,
+                        500,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        430,
+                        "two",
+                        2,
+                        500,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "digits.onum-on": [
+                    [
+                        449,
+                        "zero.tosf",
+                        0,
+                        500,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        450,
+                        "one.tosf",
+                        1,
+                        500,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        451,
+                        "two.tosf",
+                        2,
+                        500,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "fraction.default": [
+                    [
+                        429,
+                        "one",
+                        0,
+                        500,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        530,
+                        "slash",
+                        1,
+                        330,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        430,
+                        "two",
+                        2,
+                        500,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "fraction.frac-on": [
+                    [
+                        600,
+                        "one.numr",
+                        0,
+                        370,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        696,
+                        "slash.frac",
+                        1,
+                        140,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        585,
+                        "two.dnom",
+                        2,
+                        370,
+                        0,
+                        0,
+                        0
+                    ]
+                ]
+            },
+            "outlines": [
+                {
+                    "axes": { },
+                    "glyphs": {
+                        "H": {
+                            "gid": 9,
+                            "bbox": [
+                                44,
+                                0,
+                                744,
+                                670
+                            ],
+                            "advance": 788
+                        },
+                        "o": {
+                            "gid": 42,
+                            "bbox": [
+                                45,
+                                -13,
+                                504,
+                                488
+                            ],
+                            "advance": 549
+                        },
+                        "é": {
+                            "gid": 264,
+                            "bbox": [
+                                45,
+                                -13,
+                                469,
+                                758
+                            ],
+                            "advance": 510
+                        }
+                    }
+                }
+            ]
+        },
+        "fonts/source-serif-4/SourceSerif4-Regular.otf.woff2": {
+            "shape": {
+                "fi.default": [
+                    [
+                        417,
+                        "f_i",
+                        0,
+                        607,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "fi.liga-off": [
+                    [
+                        33,
+                        "f",
+                        0,
+                        384,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        36,
+                        "i",
+                        1,
+                        298,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "AV.default": [
+                    [
+                        2,
+                        "A",
+                        0,
+                        545,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        23,
+                        "V",
+                        1,
+                        674,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "AV.kern-off": [
+                    [
+                        2,
+                        "A",
+                        0,
+                        664,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        23,
+                        "V",
+                        1,
+                        674,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "caps.default": [
+                    [
+                        28,
+                        "a",
+                        0,
+                        509,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        29,
+                        "b",
+                        1,
+                        577,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        30,
+                        "c",
+                        2,
+                        488,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "caps.smcp-on": [
+                    [
+                        1113,
+                        "A.sc",
+                        0,
+                        589,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        1114,
+                        "B.sc",
+                        1,
+                        593,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        1115,
+                        "C.sc",
+                        2,
+                        585,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "digits.default": [
+                    [
+                        428,
+                        "zero",
+                        0,
+                        500,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        429,
+                        "one",
+                        1,
+                        500,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        430,
+                        "two",
+                        2,
+                        500,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "digits.onum-on": [
+                    [
+                        449,
+                        "zero.tosf",
+                        0,
+                        500,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        450,
+                        "one.tosf",
+                        1,
+                        500,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        451,
+                        "two.tosf",
+                        2,
+                        500,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "fraction.default": [
+                    [
+                        429,
+                        "one",
+                        0,
+                        500,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        530,
+                        "slash",
+                        1,
+                        330,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        430,
+                        "two",
+                        2,
+                        500,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "fraction.frac-on": [
+                    [
+                        600,
+                        "one.numr",
+                        0,
+                        370,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        696,
+                        "slash.frac",
+                        1,
+                        140,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        585,
+                        "two.dnom",
+                        2,
+                        370,
+                        0,
+                        0,
+                        0
+                    ]
+                ]
+            },
+            "outlines": [
+                {
+                    "axes": { },
+                    "glyphs": {
+                        "H": {
+                            "gid": 9,
+                            "bbox": [
+                                44,
+                                0,
+                                744,
+                                670
+                            ],
+                            "advance": 788
+                        },
+                        "o": {
+                            "gid": 42,
+                            "bbox": [
+                                45,
+                                -13,
+                                504,
+                                488
+                            ],
+                            "advance": 549
+                        },
+                        "é": {
+                            "gid": 264,
+                            "bbox": [
+                                45,
+                                -13,
+                                469,
+                                758
+                            ],
+                            "advance": 510
+                        }
+                    }
+                }
+            ]
+        },
+        "fonts/source-serif-4/SourceSerif4Variable-Roman.ttf": {
+            "shape": {
+                "fi.default": [
+                    [
+                        417,
+                        "f_i",
+                        0,
+                        607,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "fi.liga-off": [
+                    [
+                        33,
+                        "f",
+                        0,
+                        384,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        36,
+                        "i",
+                        1,
+                        298,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "AV.default": [
+                    [
+                        2,
+                        "A",
+                        0,
+                        545,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        23,
+                        "V",
+                        1,
+                        674,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "AV.kern-off": [
+                    [
+                        2,
+                        "A",
+                        0,
+                        664,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        23,
+                        "V",
+                        1,
+                        674,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "caps.default": [
+                    [
+                        28,
+                        "a",
+                        0,
+                        509,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        29,
+                        "b",
+                        1,
+                        577,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        30,
+                        "c",
+                        2,
+                        488,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "caps.smcp-on": [
+                    [
+                        1113,
+                        "A.sc",
+                        0,
+                        589,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        1114,
+                        "B.sc",
+                        1,
+                        593,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        1115,
+                        "C.sc",
+                        2,
+                        585,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "digits.default": [
+                    [
+                        428,
+                        "zero",
+                        0,
+                        500,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        429,
+                        "one",
+                        1,
+                        500,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        430,
+                        "two",
+                        2,
+                        500,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "digits.onum-on": [
+                    [
+                        449,
+                        "zero.tosf",
+                        0,
+                        500,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        450,
+                        "one.tosf",
+                        1,
+                        500,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        451,
+                        "two.tosf",
+                        2,
+                        500,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "fraction.default": [
+                    [
+                        429,
+                        "one",
+                        0,
+                        500,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        530,
+                        "slash",
+                        1,
+                        330,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        430,
+                        "two",
+                        2,
+                        500,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "fraction.frac-on": [
+                    [
+                        600,
+                        "one.numr",
+                        0,
+                        370,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        696,
+                        "slash.frac",
+                        1,
+                        140,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        585,
+                        "two.dnom",
+                        2,
+                        370,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "serif.light-small": [
+                    [
+                        9,
+                        "H",
+                        0,
+                        828,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        28,
+                        "a",
+                        1,
+                        564,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        40,
+                        "m",
+                        2,
+                        1000,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        29,
+                        "b",
+                        3,
+                        652,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        48,
+                        "u",
+                        4,
+                        664,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        45,
+                        "r",
+                        5,
+                        460,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        34,
+                        "g",
+                        6,
+                        560,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        32,
+                        "e",
+                        7,
+                        560,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        33,
+                        "f",
+                        8,
+                        340,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        42,
+                        "o",
+                        9,
+                        608,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        41,
+                        "n",
+                        10,
+                        672,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        46,
+                        "s",
+                        11,
+                        492,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        47,
+                        "t",
+                        12,
+                        380,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        36,
+                        "i",
+                        13,
+                        316,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        49,
+                        "v",
+                        14,
+                        596,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "serif.interior": [
+                    [
+                        9,
+                        "H",
+                        0,
+                        738,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        28,
+                        "a",
+                        1,
+                        497,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        40,
+                        "m",
+                        2,
+                        884,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        29,
+                        "b",
+                        3,
+                        570,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        48,
+                        "u",
+                        4,
+                        578,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        45,
+                        "r",
+                        5,
+                        416,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        34,
+                        "g",
+                        6,
+                        501,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        32,
+                        "e",
+                        7,
+                        490,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        33,
+                        "f",
+                        8,
+                        333,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        42,
+                        "o",
+                        9,
+                        541,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        41,
+                        "n",
+                        10,
+                        595,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        46,
+                        "s",
+                        11,
+                        427,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        47,
+                        "t",
+                        12,
+                        330,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        36,
+                        "i",
+                        13,
+                        283,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        49,
+                        "v",
+                        14,
+                        501,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "serif.heavy-large": [
+                    [
+                        9,
+                        "H",
+                        0,
+                        676,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        28,
+                        "a",
+                        1,
+                        498,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        40,
+                        "m",
+                        2,
+                        852,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        29,
+                        "b",
+                        3,
+                        562,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        48,
+                        "u",
+                        4,
+                        564,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        45,
+                        "r",
+                        5,
+                        424,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        34,
+                        "g",
+                        6,
+                        496,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        32,
+                        "e",
+                        7,
+                        476,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        33,
+                        "f",
+                        8,
+                        336,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        42,
+                        "o",
+                        9,
+                        540,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        41,
+                        "n",
+                        10,
+                        572,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        46,
+                        "s",
+                        11,
+                        403,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        47,
+                        "t",
+                        12,
+                        362,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        36,
+                        "i",
+                        13,
+                        279,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        49,
+                        "v",
+                        14,
+                        500,
+                        0,
+                        0,
+                        0
+                    ]
+                ]
+            },
+            "outlines": [
+                {
+                    "axes": { },
+                    "glyphs": {
+                        "H": {
+                            "gid": 9,
+                            "bbox": [
+                                44,
+                                0,
+                                744,
+                                670
+                            ],
+                            "advance": 788
+                        },
+                        "o": {
+                            "gid": 42,
+                            "bbox": [
+                                45,
+                                -13,
+                                504,
+                                488
+                            ],
+                            "advance": 549
+                        },
+                        "é": {
+                            "gid": 264,
+                            "bbox": [
+                                45,
+                                -13,
+                                469,
+                                758
+                            ],
+                            "advance": 510
+                        }
+                    }
+                },
+                {
+                    "axes": {
+                        "wght": 200,
+                        "opsz": 8
+                    },
+                    "glyphs": {
+                        "H": {
+                            "gid": 9,
+                            "bbox": [
+                                52,
+                                0,
+                                796,
+                                676
+                            ],
+                            "advance": 848.0
+                        },
+                        "o": {
+                            "gid": 42,
+                            "bbox": [
+                                64,
+                                -12,
+                                544,
+                                512
+                            ],
+                            "advance": 608.0
+                        },
+                        "é": {
+                            "gid": 264,
+                            "bbox": [
+                                64,
+                                -12,
+                                502,
+                                758
+                            ],
+                            "advance": 560.0
+                        }
+                    }
+                },
+                {
+                    "axes": {
+                        "wght": 550,
+                        "opsz": 32
+                    },
+                    "glyphs": {
+                        "H": {
+                            "gid": 9,
+                            "bbox": [
+                                38.6143,
+                                0,
+                                716.325,
+                                665.545
+                            ],
+                            "advance": 755.1651
+                        },
+                        "o": {
+                            "gid": 42,
+                            "bbox": [
+                                39.6758,
+                                -13.5167,
+                                502.0304,
+                                484.2897
+                            ],
+                            "advance": 541.4804
+                        },
+                        "é": {
+                            "gid": 264,
+                            "bbox": [
+                                39.3015,
+                                -13.5167,
+                                460.8189,
+                                753.4212
+                            ],
+                            "advance": 498.2827
+                        }
+                    }
+                },
+                {
+                    "axes": {
+                        "wght": 900,
+                        "opsz": 60
+                    },
+                    "glyphs": {
+                        "H": {
+                            "gid": 9,
+                            "bbox": [
+                                24,
+                                0,
+                                664,
+                                652
+                            ],
+                            "advance": 688.0
+                        },
+                        "o": {
+                            "gid": 42,
+                            "bbox": [
+                                30,
+                                -16,
+                                510,
+                                476
+                            ],
+                            "advance": 540.0
+                        },
+                        "é": {
+                            "gid": 264,
+                            "bbox": [
+                                28,
+                                -16,
+                                444,
+                                736
+                            ],
+                            "advance": 476.0
+                        }
+                    }
+                }
+            ]
+        },
+        "fonts/source-serif-4/SourceSerif4Variable-Roman.ttf.woff2": {
+            "shape": {
+                "fi.default": [
+                    [
+                        417,
+                        "f_i",
+                        0,
+                        607,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "fi.liga-off": [
+                    [
+                        33,
+                        "f",
+                        0,
+                        384,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        36,
+                        "i",
+                        1,
+                        298,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "AV.default": [
+                    [
+                        2,
+                        "A",
+                        0,
+                        545,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        23,
+                        "V",
+                        1,
+                        674,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "AV.kern-off": [
+                    [
+                        2,
+                        "A",
+                        0,
+                        664,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        23,
+                        "V",
+                        1,
+                        674,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "caps.default": [
+                    [
+                        28,
+                        "a",
+                        0,
+                        509,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        29,
+                        "b",
+                        1,
+                        577,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        30,
+                        "c",
+                        2,
+                        488,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "caps.smcp-on": [
+                    [
+                        1113,
+                        "A.sc",
+                        0,
+                        589,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        1114,
+                        "B.sc",
+                        1,
+                        593,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        1115,
+                        "C.sc",
+                        2,
+                        585,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "digits.default": [
+                    [
+                        428,
+                        "zero",
+                        0,
+                        500,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        429,
+                        "one",
+                        1,
+                        500,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        430,
+                        "two",
+                        2,
+                        500,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "digits.onum-on": [
+                    [
+                        449,
+                        "zero.tosf",
+                        0,
+                        500,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        450,
+                        "one.tosf",
+                        1,
+                        500,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        451,
+                        "two.tosf",
+                        2,
+                        500,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "fraction.default": [
+                    [
+                        429,
+                        "one",
+                        0,
+                        500,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        530,
+                        "slash",
+                        1,
+                        330,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        430,
+                        "two",
+                        2,
+                        500,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "fraction.frac-on": [
+                    [
+                        600,
+                        "one.numr",
+                        0,
+                        370,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        696,
+                        "slash.frac",
+                        1,
+                        140,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        585,
+                        "two.dnom",
+                        2,
+                        370,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "serif.light-small": [
+                    [
+                        9,
+                        "H",
+                        0,
+                        828,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        28,
+                        "a",
+                        1,
+                        564,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        40,
+                        "m",
+                        2,
+                        1000,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        29,
+                        "b",
+                        3,
+                        652,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        48,
+                        "u",
+                        4,
+                        664,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        45,
+                        "r",
+                        5,
+                        460,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        34,
+                        "g",
+                        6,
+                        560,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        32,
+                        "e",
+                        7,
+                        560,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        33,
+                        "f",
+                        8,
+                        340,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        42,
+                        "o",
+                        9,
+                        608,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        41,
+                        "n",
+                        10,
+                        672,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        46,
+                        "s",
+                        11,
+                        492,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        47,
+                        "t",
+                        12,
+                        380,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        36,
+                        "i",
+                        13,
+                        316,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        49,
+                        "v",
+                        14,
+                        596,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "serif.interior": [
+                    [
+                        9,
+                        "H",
+                        0,
+                        738,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        28,
+                        "a",
+                        1,
+                        497,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        40,
+                        "m",
+                        2,
+                        884,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        29,
+                        "b",
+                        3,
+                        570,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        48,
+                        "u",
+                        4,
+                        578,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        45,
+                        "r",
+                        5,
+                        416,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        34,
+                        "g",
+                        6,
+                        501,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        32,
+                        "e",
+                        7,
+                        490,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        33,
+                        "f",
+                        8,
+                        333,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        42,
+                        "o",
+                        9,
+                        541,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        41,
+                        "n",
+                        10,
+                        595,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        46,
+                        "s",
+                        11,
+                        427,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        47,
+                        "t",
+                        12,
+                        330,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        36,
+                        "i",
+                        13,
+                        283,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        49,
+                        "v",
+                        14,
+                        501,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "serif.heavy-large": [
+                    [
+                        9,
+                        "H",
+                        0,
+                        676,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        28,
+                        "a",
+                        1,
+                        498,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        40,
+                        "m",
+                        2,
+                        852,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        29,
+                        "b",
+                        3,
+                        562,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        48,
+                        "u",
+                        4,
+                        564,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        45,
+                        "r",
+                        5,
+                        424,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        34,
+                        "g",
+                        6,
+                        496,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        32,
+                        "e",
+                        7,
+                        476,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        33,
+                        "f",
+                        8,
+                        336,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        42,
+                        "o",
+                        9,
+                        540,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        41,
+                        "n",
+                        10,
+                        572,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        46,
+                        "s",
+                        11,
+                        403,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        47,
+                        "t",
+                        12,
+                        362,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        36,
+                        "i",
+                        13,
+                        279,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        49,
+                        "v",
+                        14,
+                        500,
+                        0,
+                        0,
+                        0
+                    ]
+                ]
+            },
+            "outlines": [
+                {
+                    "axes": { },
+                    "glyphs": {
+                        "H": {
+                            "gid": 9,
+                            "bbox": [
+                                44,
+                                0,
+                                744,
+                                670
+                            ],
+                            "advance": 788
+                        },
+                        "o": {
+                            "gid": 42,
+                            "bbox": [
+                                45,
+                                -13,
+                                504,
+                                488
+                            ],
+                            "advance": 549
+                        },
+                        "é": {
+                            "gid": 264,
+                            "bbox": [
+                                45,
+                                -13,
+                                469,
+                                758
+                            ],
+                            "advance": 510
+                        }
+                    }
+                },
+                {
+                    "axes": {
+                        "wght": 200,
+                        "opsz": 8
+                    },
+                    "glyphs": {
+                        "H": {
+                            "gid": 9,
+                            "bbox": [
+                                52,
+                                0,
+                                796,
+                                676
+                            ],
+                            "advance": 848.0
+                        },
+                        "o": {
+                            "gid": 42,
+                            "bbox": [
+                                64,
+                                -12,
+                                544,
+                                512
+                            ],
+                            "advance": 608.0
+                        },
+                        "é": {
+                            "gid": 264,
+                            "bbox": [
+                                64,
+                                -12,
+                                502,
+                                758
+                            ],
+                            "advance": 560.0
+                        }
+                    }
+                },
+                {
+                    "axes": {
+                        "wght": 550,
+                        "opsz": 32
+                    },
+                    "glyphs": {
+                        "H": {
+                            "gid": 9,
+                            "bbox": [
+                                38.6143,
+                                0,
+                                716.325,
+                                665.545
+                            ],
+                            "advance": 755.1651
+                        },
+                        "o": {
+                            "gid": 42,
+                            "bbox": [
+                                39.6758,
+                                -13.5167,
+                                502.0304,
+                                484.2897
+                            ],
+                            "advance": 541.4804
+                        },
+                        "é": {
+                            "gid": 264,
+                            "bbox": [
+                                39.3015,
+                                -13.5167,
+                                460.8189,
+                                753.4212
+                            ],
+                            "advance": 498.2827
+                        }
+                    }
+                },
+                {
+                    "axes": {
+                        "wght": 900,
+                        "opsz": 60
+                    },
+                    "glyphs": {
+                        "H": {
+                            "gid": 9,
+                            "bbox": [
+                                24,
+                                0,
+                                664,
+                                652
+                            ],
+                            "advance": 688.0
+                        },
+                        "o": {
+                            "gid": 42,
+                            "bbox": [
+                                30,
+                                -16,
+                                510,
+                                476
+                            ],
+                            "advance": 540.0
+                        },
+                        "é": {
+                            "gid": 264,
+                            "bbox": [
+                                28,
+                                -16,
+                                444,
+                                736
+                            ],
+                            "advance": 476.0
+                        }
+                    }
+                }
+            ]
+        },
+        "fonts/source-serif-4/SourceSerif4Variable-Roman.otf": {
+            "shape": {
+                "fi.default": [
+                    [
+                        417,
+                        "f_i",
+                        0,
+                        607,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "fi.liga-off": [
+                    [
+                        33,
+                        "f",
+                        0,
+                        384,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        36,
+                        "i",
+                        1,
+                        298,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "AV.default": [
+                    [
+                        2,
+                        "A",
+                        0,
+                        545,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        23,
+                        "V",
+                        1,
+                        674,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "AV.kern-off": [
+                    [
+                        2,
+                        "A",
+                        0,
+                        664,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        23,
+                        "V",
+                        1,
+                        674,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "caps.default": [
+                    [
+                        28,
+                        "a",
+                        0,
+                        509,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        29,
+                        "b",
+                        1,
+                        577,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        30,
+                        "c",
+                        2,
+                        488,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "caps.smcp-on": [
+                    [
+                        1113,
+                        "A.sc",
+                        0,
+                        589,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        1114,
+                        "B.sc",
+                        1,
+                        593,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        1115,
+                        "C.sc",
+                        2,
+                        585,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "digits.default": [
+                    [
+                        428,
+                        "zero",
+                        0,
+                        500,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        429,
+                        "one",
+                        1,
+                        500,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        430,
+                        "two",
+                        2,
+                        500,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "digits.onum-on": [
+                    [
+                        449,
+                        "zero.tosf",
+                        0,
+                        500,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        450,
+                        "one.tosf",
+                        1,
+                        500,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        451,
+                        "two.tosf",
+                        2,
+                        500,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "fraction.default": [
+                    [
+                        429,
+                        "one",
+                        0,
+                        500,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        530,
+                        "slash",
+                        1,
+                        330,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        430,
+                        "two",
+                        2,
+                        500,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "fraction.frac-on": [
+                    [
+                        600,
+                        "one.numr",
+                        0,
+                        370,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        696,
+                        "slash.frac",
+                        1,
+                        140,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        585,
+                        "two.dnom",
+                        2,
+                        370,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "serif.light-small": [
+                    [
+                        9,
+                        "H",
+                        0,
+                        828,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        28,
+                        "a",
+                        1,
+                        564,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        40,
+                        "m",
+                        2,
+                        1000,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        29,
+                        "b",
+                        3,
+                        652,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        48,
+                        "u",
+                        4,
+                        664,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        45,
+                        "r",
+                        5,
+                        460,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        34,
+                        "g",
+                        6,
+                        560,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        32,
+                        "e",
+                        7,
+                        560,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        33,
+                        "f",
+                        8,
+                        340,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        42,
+                        "o",
+                        9,
+                        608,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        41,
+                        "n",
+                        10,
+                        672,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        46,
+                        "s",
+                        11,
+                        492,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        47,
+                        "t",
+                        12,
+                        380,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        36,
+                        "i",
+                        13,
+                        316,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        49,
+                        "v",
+                        14,
+                        596,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "serif.interior": [
+                    [
+                        9,
+                        "H",
+                        0,
+                        738,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        28,
+                        "a",
+                        1,
+                        497,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        40,
+                        "m",
+                        2,
+                        884,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        29,
+                        "b",
+                        3,
+                        570,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        48,
+                        "u",
+                        4,
+                        578,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        45,
+                        "r",
+                        5,
+                        416,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        34,
+                        "g",
+                        6,
+                        501,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        32,
+                        "e",
+                        7,
+                        490,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        33,
+                        "f",
+                        8,
+                        333,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        42,
+                        "o",
+                        9,
+                        541,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        41,
+                        "n",
+                        10,
+                        595,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        46,
+                        "s",
+                        11,
+                        427,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        47,
+                        "t",
+                        12,
+                        330,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        36,
+                        "i",
+                        13,
+                        283,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        49,
+                        "v",
+                        14,
+                        501,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "serif.heavy-large": [
+                    [
+                        9,
+                        "H",
+                        0,
+                        676,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        28,
+                        "a",
+                        1,
+                        498,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        40,
+                        "m",
+                        2,
+                        852,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        29,
+                        "b",
+                        3,
+                        562,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        48,
+                        "u",
+                        4,
+                        564,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        45,
+                        "r",
+                        5,
+                        424,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        34,
+                        "g",
+                        6,
+                        496,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        32,
+                        "e",
+                        7,
+                        476,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        33,
+                        "f",
+                        8,
+                        336,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        42,
+                        "o",
+                        9,
+                        540,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        41,
+                        "n",
+                        10,
+                        572,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        46,
+                        "s",
+                        11,
+                        403,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        47,
+                        "t",
+                        12,
+                        362,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        36,
+                        "i",
+                        13,
+                        279,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        49,
+                        "v",
+                        14,
+                        500,
+                        0,
+                        0,
+                        0
+                    ]
+                ]
+            },
+            "outlines": [
+                {
+                    "axes": { },
+                    "glyphs": {
+                        "H": {
+                            "gid": 9,
+                            "bbox": [
+                                44,
+                                0,
+                                744,
+                                670
+                            ],
+                            "advance": 788
+                        },
+                        "o": {
+                            "gid": 42,
+                            "bbox": [
+                                45,
+                                -13,
+                                504,
+                                488
+                            ],
+                            "advance": 549
+                        },
+                        "é": {
+                            "gid": 264,
+                            "bbox": [
+                                45,
+                                -13,
+                                469,
+                                758
+                            ],
+                            "advance": 510
+                        }
+                    }
+                },
+                {
+                    "axes": {
+                        "wght": 200,
+                        "opsz": 8
+                    },
+                    "glyphs": {
+                        "H": {
+                            "gid": 9,
+                            "bbox": [
+                                52.0,
+                                0,
+                                796.0,
+                                676.0
+                            ],
+                            "advance": 848.0
+                        },
+                        "o": {
+                            "gid": 42,
+                            "bbox": [
+                                64.0,
+                                -12.0,
+                                544.0,
+                                512.0
+                            ],
+                            "advance": 608.0
+                        },
+                        "é": {
+                            "gid": 264,
+                            "bbox": [
+                                64.0,
+                                -12.0,
+                                502.0,
+                                758.0
+                            ],
+                            "advance": 560.0
+                        }
+                    }
+                },
+                {
+                    "axes": {
+                        "wght": 550,
+                        "opsz": 32
+                    },
+                    "glyphs": {
+                        "H": {
+                            "gid": 9,
+                            "bbox": [
+                                38.6143,
+                                0,
+                                716.325,
+                                665.545
+                            ],
+                            "advance": 755.1651
+                        },
+                        "o": {
+                            "gid": 42,
+                            "bbox": [
+                                39.6758,
+                                -13.5167,
+                                502.0304,
+                                484.2897
+                            ],
+                            "advance": 541.4804
+                        },
+                        "é": {
+                            "gid": 264,
+                            "bbox": [
+                                39.3015,
+                                -13.5167,
+                                460.8189,
+                                753.4212
+                            ],
+                            "advance": 498.2827
+                        }
+                    }
+                },
+                {
+                    "axes": {
+                        "wght": 900,
+                        "opsz": 60
+                    },
+                    "glyphs": {
+                        "H": {
+                            "gid": 9,
+                            "bbox": [
+                                24.0,
+                                0,
+                                664.0,
+                                652.0
+                            ],
+                            "advance": 688.0
+                        },
+                        "o": {
+                            "gid": 42,
+                            "bbox": [
+                                30.0,
+                                -16.0,
+                                510.0,
+                                476.0
+                            ],
+                            "advance": 540.0
+                        },
+                        "é": {
+                            "gid": 264,
+                            "bbox": [
+                                28.0,
+                                -16.0,
+                                444.0,
+                                736.0
+                            ],
+                            "advance": 476.0
+                        }
+                    }
+                }
+            ]
+        },
+        "fonts/source-serif-4/SourceSerif4Variable-Roman.otf.woff2": {
+            "shape": {
+                "fi.default": [
+                    [
+                        417,
+                        "f_i",
+                        0,
+                        607,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "fi.liga-off": [
+                    [
+                        33,
+                        "f",
+                        0,
+                        384,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        36,
+                        "i",
+                        1,
+                        298,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "AV.default": [
+                    [
+                        2,
+                        "A",
+                        0,
+                        545,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        23,
+                        "V",
+                        1,
+                        674,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "AV.kern-off": [
+                    [
+                        2,
+                        "A",
+                        0,
+                        664,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        23,
+                        "V",
+                        1,
+                        674,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "caps.default": [
+                    [
+                        28,
+                        "a",
+                        0,
+                        509,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        29,
+                        "b",
+                        1,
+                        577,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        30,
+                        "c",
+                        2,
+                        488,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "caps.smcp-on": [
+                    [
+                        1113,
+                        "A.sc",
+                        0,
+                        589,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        1114,
+                        "B.sc",
+                        1,
+                        593,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        1115,
+                        "C.sc",
+                        2,
+                        585,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "digits.default": [
+                    [
+                        428,
+                        "zero",
+                        0,
+                        500,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        429,
+                        "one",
+                        1,
+                        500,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        430,
+                        "two",
+                        2,
+                        500,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "digits.onum-on": [
+                    [
+                        449,
+                        "zero.tosf",
+                        0,
+                        500,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        450,
+                        "one.tosf",
+                        1,
+                        500,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        451,
+                        "two.tosf",
+                        2,
+                        500,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "fraction.default": [
+                    [
+                        429,
+                        "one",
+                        0,
+                        500,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        530,
+                        "slash",
+                        1,
+                        330,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        430,
+                        "two",
+                        2,
+                        500,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "fraction.frac-on": [
+                    [
+                        600,
+                        "one.numr",
+                        0,
+                        370,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        696,
+                        "slash.frac",
+                        1,
+                        140,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        585,
+                        "two.dnom",
+                        2,
+                        370,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "serif.light-small": [
+                    [
+                        9,
+                        "H",
+                        0,
+                        828,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        28,
+                        "a",
+                        1,
+                        564,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        40,
+                        "m",
+                        2,
+                        1000,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        29,
+                        "b",
+                        3,
+                        652,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        48,
+                        "u",
+                        4,
+                        664,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        45,
+                        "r",
+                        5,
+                        460,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        34,
+                        "g",
+                        6,
+                        560,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        32,
+                        "e",
+                        7,
+                        560,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        33,
+                        "f",
+                        8,
+                        340,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        42,
+                        "o",
+                        9,
+                        608,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        41,
+                        "n",
+                        10,
+                        672,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        46,
+                        "s",
+                        11,
+                        492,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        47,
+                        "t",
+                        12,
+                        380,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        36,
+                        "i",
+                        13,
+                        316,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        49,
+                        "v",
+                        14,
+                        596,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "serif.interior": [
+                    [
+                        9,
+                        "H",
+                        0,
+                        738,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        28,
+                        "a",
+                        1,
+                        497,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        40,
+                        "m",
+                        2,
+                        884,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        29,
+                        "b",
+                        3,
+                        570,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        48,
+                        "u",
+                        4,
+                        578,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        45,
+                        "r",
+                        5,
+                        416,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        34,
+                        "g",
+                        6,
+                        501,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        32,
+                        "e",
+                        7,
+                        490,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        33,
+                        "f",
+                        8,
+                        333,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        42,
+                        "o",
+                        9,
+                        541,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        41,
+                        "n",
+                        10,
+                        595,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        46,
+                        "s",
+                        11,
+                        427,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        47,
+                        "t",
+                        12,
+                        330,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        36,
+                        "i",
+                        13,
+                        283,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        49,
+                        "v",
+                        14,
+                        501,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "serif.heavy-large": [
+                    [
+                        9,
+                        "H",
+                        0,
+                        676,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        28,
+                        "a",
+                        1,
+                        498,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        40,
+                        "m",
+                        2,
+                        852,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        29,
+                        "b",
+                        3,
+                        562,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        48,
+                        "u",
+                        4,
+                        564,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        45,
+                        "r",
+                        5,
+                        424,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        34,
+                        "g",
+                        6,
+                        496,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        32,
+                        "e",
+                        7,
+                        476,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        33,
+                        "f",
+                        8,
+                        336,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        42,
+                        "o",
+                        9,
+                        540,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        41,
+                        "n",
+                        10,
+                        572,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        46,
+                        "s",
+                        11,
+                        403,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        47,
+                        "t",
+                        12,
+                        362,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        36,
+                        "i",
+                        13,
+                        279,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        49,
+                        "v",
+                        14,
+                        500,
+                        0,
+                        0,
+                        0
+                    ]
+                ]
+            },
+            "outlines": [
+                {
+                    "axes": { },
+                    "glyphs": {
+                        "H": {
+                            "gid": 9,
+                            "bbox": [
+                                44,
+                                0,
+                                744,
+                                670
+                            ],
+                            "advance": 788
+                        },
+                        "o": {
+                            "gid": 42,
+                            "bbox": [
+                                45,
+                                -13,
+                                504,
+                                488
+                            ],
+                            "advance": 549
+                        },
+                        "é": {
+                            "gid": 264,
+                            "bbox": [
+                                45,
+                                -13,
+                                469,
+                                758
+                            ],
+                            "advance": 510
+                        }
+                    }
+                },
+                {
+                    "axes": {
+                        "wght": 200,
+                        "opsz": 8
+                    },
+                    "glyphs": {
+                        "H": {
+                            "gid": 9,
+                            "bbox": [
+                                52.0,
+                                0,
+                                796.0,
+                                676.0
+                            ],
+                            "advance": 848.0
+                        },
+                        "o": {
+                            "gid": 42,
+                            "bbox": [
+                                64.0,
+                                -12.0,
+                                544.0,
+                                512.0
+                            ],
+                            "advance": 608.0
+                        },
+                        "é": {
+                            "gid": 264,
+                            "bbox": [
+                                64.0,
+                                -12.0,
+                                502.0,
+                                758.0
+                            ],
+                            "advance": 560.0
+                        }
+                    }
+                },
+                {
+                    "axes": {
+                        "wght": 550,
+                        "opsz": 32
+                    },
+                    "glyphs": {
+                        "H": {
+                            "gid": 9,
+                            "bbox": [
+                                38.6143,
+                                0,
+                                716.325,
+                                665.545
+                            ],
+                            "advance": 755.1651
+                        },
+                        "o": {
+                            "gid": 42,
+                            "bbox": [
+                                39.6758,
+                                -13.5167,
+                                502.0304,
+                                484.2897
+                            ],
+                            "advance": 541.4804
+                        },
+                        "é": {
+                            "gid": 264,
+                            "bbox": [
+                                39.3015,
+                                -13.5167,
+                                460.8189,
+                                753.4212
+                            ],
+                            "advance": 498.2827
+                        }
+                    }
+                },
+                {
+                    "axes": {
+                        "wght": 900,
+                        "opsz": 60
+                    },
+                    "glyphs": {
+                        "H": {
+                            "gid": 9,
+                            "bbox": [
+                                24.0,
+                                0,
+                                664.0,
+                                652.0
+                            ],
+                            "advance": 688.0
+                        },
+                        "o": {
+                            "gid": 42,
+                            "bbox": [
+                                30.0,
+                                -16.0,
+                                510.0,
+                                476.0
+                            ],
+                            "advance": 540.0
+                        },
+                        "é": {
+                            "gid": 264,
+                            "bbox": [
+                                28.0,
+                                -16.0,
+                                444.0,
+                                736.0
+                            ],
+                            "advance": 476.0
+                        }
+                    }
+                }
+            ]
+        },
+        "fonts/source-serif-4/SourceSerif4-BoldIt.ttf": {
+            "shape": {
+                "fi.default": [
+                    [
+                        420,
+                        "f_i",
+                        0,
+                        607,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "fi.liga-off": [
+                    [
+                        33,
+                        "f",
+                        0,
+                        366,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        36,
+                        "i",
+                        1,
+                        319,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "AV.default": [
+                    [
+                        2,
+                        "A",
+                        0,
+                        598,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        23,
+                        "V",
+                        1,
+                        603,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "AV.kern-off": [
+                    [
+                        2,
+                        "A",
+                        0,
+                        688,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        23,
+                        "V",
+                        1,
+                        603,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "caps.default": [
+                    [
+                        28,
+                        "a",
+                        0,
+                        565,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        29,
+                        "b",
+                        1,
+                        544,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        30,
+                        "c",
+                        2,
+                        469,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "caps.smcp-on": [
+                    [
+                        28,
+                        "a",
+                        0,
+                        565,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        29,
+                        "b",
+                        1,
+                        544,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        30,
+                        "c",
+                        2,
+                        469,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "digits.default": [
+                    [
+                        435,
+                        "zero",
+                        0,
+                        546,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        436,
+                        "one",
+                        1,
+                        546,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        437,
+                        "two",
+                        2,
+                        546,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "digits.onum-on": [
+                    [
+                        456,
+                        "zero.tosf",
+                        0,
+                        546,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        457,
+                        "one.tosf",
+                        1,
+                        546,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        458,
+                        "two.tosf",
+                        2,
+                        546,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "fraction.default": [
+                    [
+                        436,
+                        "one",
+                        0,
+                        546,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        537,
+                        "slash",
+                        1,
+                        387,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        437,
+                        "two",
+                        2,
+                        546,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "fraction.frac-on": [
+                    [
+                        607,
+                        "one.numr",
+                        0,
+                        370,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        677,
+                        "slash.frac",
+                        1,
+                        174,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        592,
+                        "two.dnom",
+                        2,
+                        370,
+                        0,
+                        0,
+                        0
+                    ]
+                ]
+            },
+            "outlines": [
+                {
+                    "axes": { },
+                    "glyphs": {
+                        "H": {
+                            "gid": 9,
+                            "bbox": [
+                                -22,
+                                0,
+                                785,
+                                657
+                            ],
+                            "advance": 753
+                        },
+                        "o": {
+                            "gid": 42,
+                            "bbox": [
+                                27,
+                                -15,
+                                511,
+                                499
+                            ],
+                            "advance": 533
+                        },
+                        "é": {
+                            "gid": 264,
+                            "bbox": [
+                                30,
+                                -15,
+                                509,
+                                783
+                            ],
+                            "advance": 471
+                        }
+                    }
+                }
+            ]
+        },
+        "fonts/source-serif-4/SourceSerif4Variable-Italic.otf.woff2": {
+            "shape": {
+                "fi.default": [
+                    [
+                        420,
+                        "f_i",
+                        0,
+                        558,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "fi.liga-off": [
+                    [
+                        33,
+                        "f",
+                        0,
+                        324,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        36,
+                        "i",
+                        1,
+                        305,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "AV.default": [
+                    [
+                        2,
+                        "A",
+                        0,
+                        586,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        23,
+                        "V",
+                        1,
+                        605,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "AV.kern-off": [
+                    [
+                        2,
+                        "A",
+                        0,
+                        676,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        23,
+                        "V",
+                        1,
+                        605,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "caps.default": [
+                    [
+                        28,
+                        "a",
+                        0,
+                        522,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        29,
+                        "b",
+                        1,
+                        504,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        30,
+                        "c",
+                        2,
+                        407,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "caps.smcp-on": [
+                    [
+                        28,
+                        "a",
+                        0,
+                        522,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        29,
+                        "b",
+                        1,
+                        504,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        30,
+                        "c",
+                        2,
+                        407,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "digits.default": [
+                    [
+                        435,
+                        "zero",
+                        0,
+                        511,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        436,
+                        "one",
+                        1,
+                        511,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        437,
+                        "two",
+                        2,
+                        511,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "digits.onum-on": [
+                    [
+                        456,
+                        "zero.tosf",
+                        0,
+                        511,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        457,
+                        "one.tosf",
+                        1,
+                        511,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        458,
+                        "two.tosf",
+                        2,
+                        511,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "fraction.default": [
+                    [
+                        436,
+                        "one",
+                        0,
+                        511,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        537,
+                        "slash",
+                        1,
+                        329,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        437,
+                        "two",
+                        2,
+                        511,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "fraction.frac-on": [
+                    [
+                        607,
+                        "one.numr",
+                        0,
+                        347,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        677,
+                        "slash.frac",
+                        1,
+                        160,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        592,
+                        "two.dnom",
+                        2,
+                        347,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "serif.light-small": [
+                    [
+                        9,
+                        "H",
+                        0,
+                        792,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        28,
+                        "a",
+                        1,
+                        560,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        40,
+                        "m",
+                        2,
+                        852,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        29,
+                        "b",
+                        3,
+                        536,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        48,
+                        "u",
+                        4,
+                        580,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        45,
+                        "r",
+                        5,
+                        366,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        34,
+                        "g",
+                        6,
+                        508,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        32,
+                        "e",
+                        7,
+                        452,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        33,
+                        "f",
+                        8,
+                        310,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        42,
+                        "o",
+                        9,
+                        536,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        41,
+                        "n",
+                        10,
+                        580,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        46,
+                        "s",
+                        11,
+                        388,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        47,
+                        "t",
+                        12,
+                        360,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        36,
+                        "i",
+                        13,
+                        282,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        49,
+                        "v",
+                        14,
+                        496,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "serif.interior": [
+                    [
+                        9,
+                        "H",
+                        0,
+                        712,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        28,
+                        "a",
+                        1,
+                        530,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        40,
+                        "m",
+                        2,
+                        812,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        29,
+                        "b",
+                        3,
+                        501,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        48,
+                        "u",
+                        4,
+                        564,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        45,
+                        "r",
+                        5,
+                        394,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        34,
+                        "g",
+                        6,
+                        476,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        32,
+                        "e",
+                        7,
+                        422,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        33,
+                        "f",
+                        8,
+                        298,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        42,
+                        "o",
+                        9,
+                        489,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        41,
+                        "n",
+                        10,
+                        557,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        46,
+                        "s",
+                        11,
+                        375,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        47,
+                        "t",
+                        12,
+                        326,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        36,
+                        "i",
+                        13,
+                        291,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        49,
+                        "v",
+                        14,
+                        481,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "serif.heavy-large": [
+                    [
+                        9,
+                        "H",
+                        0,
+                        640,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        28,
+                        "a",
+                        1,
+                        541,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        40,
+                        "m",
+                        2,
+                        800,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        29,
+                        "b",
+                        3,
+                        510,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        48,
+                        "u",
+                        4,
+                        552,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        45,
+                        "r",
+                        5,
+                        411,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        34,
+                        "g",
+                        6,
+                        496,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        32,
+                        "e",
+                        7,
+                        432,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        33,
+                        "f",
+                        8,
+                        314,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        42,
+                        "o",
+                        9,
+                        508,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        41,
+                        "n",
+                        10,
+                        556,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        46,
+                        "s",
+                        11,
+                        393,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        47,
+                        "t",
+                        12,
+                        340,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        36,
+                        "i",
+                        13,
+                        288,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        49,
+                        "v",
+                        14,
+                        472,
+                        0,
+                        0,
+                        0
+                    ]
+                ]
+            },
+            "outlines": [
+                {
+                    "axes": { },
+                    "glyphs": {
+                        "H": {
+                            "gid": 9,
+                            "bbox": [
+                                -2,
+                                0,
+                                782,
+                                670
+                            ],
+                            "advance": 764
+                        },
+                        "o": {
+                            "gid": 42,
+                            "bbox": [
+                                36,
+                                -13,
+                                459,
+                                488
+                            ],
+                            "advance": 488
+                        },
+                        "é": {
+                            "gid": 264,
+                            "bbox": [
+                                36,
+                                -13,
+                                458,
+                                760
+                            ],
+                            "advance": 407
+                        }
+                    }
+                },
+                {
+                    "axes": {
+                        "wght": 200,
+                        "opsz": 8
+                    },
+                    "glyphs": {
+                        "H": {
+                            "gid": 9,
+                            "bbox": [
+                                20.0,
+                                0,
+                                820.0,
+                                676.0
+                            ],
+                            "advance": 792.0
+                        },
+                        "o": {
+                            "gid": 42,
+                            "bbox": [
+                                63.0,
+                                -12.0,
+                                473.0,
+                                512.0
+                            ],
+                            "advance": 536.0
+                        },
+                        "é": {
+                            "gid": 264,
+                            "bbox": [
+                                60.0,
+                                -12.0,
+                                481.0,
+                                778.0
+                            ],
+                            "advance": 452.0
+                        }
+                    }
+                },
+                {
+                    "axes": {
+                        "wght": 550,
+                        "opsz": 32
+                    },
+                    "glyphs": {
+                        "H": {
+                            "gid": 9,
+                            "bbox": [
+                                -7.0304,
+                                -0.0,
+                                762.6742,
+                                665.166
+                            ],
+                            "advance": 732.6134
+                        },
+                        "o": {
+                            "gid": 42,
+                            "bbox": [
+                                30.7894,
+                                -13.5862,
+                                463.7387,
+                                484.5866
+                            ],
+                            "advance": 490.1606
+                        },
+                        "é": {
+                            "gid": 264,
+                            "bbox": [
+                                30.6636,
+                                -13.5862,
+                                458.1588,
+                                756.5852
+                            ],
+                            "advance": 419.3815
+                        }
+                    }
+                },
+                {
+                    "axes": {
+                        "wght": 900,
+                        "opsz": 60
+                    },
+                    "glyphs": {
+                        "H": {
+                            "gid": 9,
+                            "bbox": [
+                                -10.0,
+                                0,
+                                718.0,
+                                652.0
+                            ],
+                            "advance": 660.0
+                        },
+                        "o": {
+                            "gid": 42,
+                            "bbox": [
+                                18.0,
+                                -16.0,
+                                486.0,
+                                476.0
+                            ],
+                            "advance": 504.0
+                        },
+                        "é": {
+                            "gid": 264,
+                            "bbox": [
+                                18.0,
+                                -16.0,
+                                455.0,
+                                741.0
+                            ],
+                            "advance": 432.0
+                        }
+                    }
+                }
+            ]
+        },
+        "fonts/fraunces/Fraunces-Variable.ttf": {
+            "shape": {
+                "wonk.off": [
+                    [
+                        38,
+                        "h.alt",
+                        0,
+                        1129,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        41,
+                        "k",
+                        1,
+                        1085,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        44,
+                        "m.alt",
+                        2,
+                        1722,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        46,
+                        "n.alt",
+                        3,
+                        1129,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "wonk.on": [
+                    [
+                        37,
+                        "h",
+                        0,
+                        1125,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        41,
+                        "k",
+                        1,
+                        1085,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        43,
+                        "m",
+                        2,
+                        1718,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        45,
+                        "n",
+                        3,
+                        1126,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "wonk.small-optical": [
+                    [
+                        38,
+                        "h.alt",
+                        0,
+                        1249,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        41,
+                        "k",
+                        1,
+                        1195,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        44,
+                        "m.alt",
+                        2,
+                        1881,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        46,
+                        "n.alt",
+                        3,
+                        1249,
+                        0,
+                        0,
+                        0
+                    ]
+                ]
+            },
+            "outlines": [
+                {
+                    "axes": { },
+                    "glyphs": {
+                        "h": {
+                            "gid": 37,
+                            "bbox": [
+                                54,
+                                0,
+                                1361,
+                                1510
+                            ],
+                            "advance": 1374
+                        },
+                        "n": {
+                            "gid": 45,
+                            "bbox": [
+                                54,
+                                0,
+                                1361,
+                                994
+                            ],
+                            "advance": 1373
+                        },
+                        "a": {
+                            "gid": 29,
+                            "bbox": [
+                                55,
+                                -28,
+                                1203,
+                                992
+                            ],
+                            "advance": 1203
+                        }
+                    }
+                },
+                {
+                    "axes": {
+                        "opsz": 72,
+                        "wght": 400,
+                        "SOFT": 0,
+                        "WONK": 1
+                    },
+                    "glyphs": {
+                        "h": {
+                            "gid": 37,
+                            "bbox": [
+                                61.1728,
+                                0,
+                                1119.1663,
+                                1473.5215
+                            ],
+                            "advance": 1124.8062
+                        },
+                        "n": {
+                            "gid": 45,
+                            "bbox": [
+                                61.1728,
+                                0,
+                                1119.1663,
+                                927.4415
+                            ],
+                            "advance": 1125.5262
+                        },
+                        "a": {
+                            "gid": 29,
+                            "bbox": [
+                                79.1986,
+                                -20.5868,
+                                948.8203,
+                                927.5748
+                            ],
+                            "advance": 984.1925
+                        }
+                    }
+                },
+                {
+                    "axes": {
+                        "opsz": 72,
+                        "wght": 400,
+                        "SOFT": 100,
+                        "WONK": 1
+                    },
+                    "glyphs": {
+                        "h": {
+                            "gid": 37,
+                            "bbox": [
+                                50.9062,
+                                0,
+                                1130.7125,
+                                1473.5215
+                            ],
+                            "advance": 1142.446
+                        },
+                        "n": {
+                            "gid": 45,
+                            "bbox": [
+                                53.3328,
+                                0,
+                                1133.1391,
+                                927.4415
+                            ],
+                            "advance": 1144.6592
+                        },
+                        "a": {
+                            "gid": 29,
+                            "bbox": [
+                                80.4653,
+                                -22.3468,
+                                970.8733,
+                                926.0548
+                            ],
+                            "advance": 998.6587
+                        }
+                    }
+                }
+            ]
+        },
+        "fonts/noto-naskh-arabic/NotoNaskhArabic-Regular.ttf": {
+            "shape": {
+                "arabic.joining": [
+                    [
+                        485,
+                        "uni0645",
+                        6,
+                        489,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        1576,
+                        "_1008",
+                        4,
+                        0,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        450,
+                        "uniFEE0.rlig",
+                        2,
+                        610,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        250,
+                        "uniFEB3",
+                        0,
+                        658,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "arabic.lamalef": [
+                    [
+                        6,
+                        "uniFE8E.rlig",
+                        2,
+                        0,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        446,
+                        "uni0644.rlig",
+                        0,
+                        518,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "arabic.marks": [
+                    [
+                        1434,
+                        "uni0650",
+                        8,
+                        0,
+                        0,
+                        262,
+                        -94
+                    ],
+                    [
+                        486,
+                        "uniFEE2",
+                        8,
+                        528,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        1446,
+                        "uni0652",
+                        4,
+                        0,
+                        0,
+                        292,
+                        17
+                    ],
+                    [
+                        249,
+                        "uniFEB4",
+                        4,
+                        663,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        1434,
+                        "uni0650",
+                        0,
+                        0,
+                        0,
+                        63,
+                        -233
+                    ],
+                    [
+                        38,
+                        "uniFE91",
+                        0,
+                        275,
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "arabic.marks-off": [
+                    [
+                        1434,
+                        "uni0650",
+                        8,
+                        0,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        486,
+                        "uniFEE2",
+                        8,
+                        528,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        1446,
+                        "uni0652",
+                        4,
+                        0,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        249,
+                        "uniFEB4",
+                        4,
+                        663,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        1434,
+                        "uni0650",
+                        0,
+                        0,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        38,
+                        "uniFE91",
+                        0,
+                        275,
+                        0,
+                        0,
+                        0
+                    ]
+                ]
+            },
+            "outlines": [
+                {
+                    "axes": { },
+                    "glyphs": {
+                        "ب": {
+                            "gid": 35,
+                            "bbox": [
+                                70,
+                                -207,
+                                723,
+                                408
+                            ],
+                            "advance": 772
+                        },
+                        "ت": {
+                            "gid": 53,
+                            "bbox": [
+                                70,
+                                0,
+                                723,
+                                457
+                            ],
+                            "advance": 772
+                        }
+                    }
+                }
+            ]
+        }
+    }
+}
