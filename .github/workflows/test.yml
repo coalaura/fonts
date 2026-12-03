@@ -46,14 +46,33 @@ jobs:
           sudo apt-get install --no-install-recommends -y \
             fonts-noto-color-emoji \
             fonts-noto-cjk \
+            g++ \
             libfreetype6 \
+            libgtest-dev \
             libharfbuzz-bin \
-            opentype-sanitizer \
+            liblz4-dev \
+            libwoff-dev \
+            meson \
+            ninja-build \
+            pkg-config \
             python3-venv \
-            woff2
+            woff2 \
+            zlib1g-dev
           python3 -m venv "$RUNNER_TEMP/fonttools"
           "$RUNNER_TEMP/fonttools/bin/python" -m pip install --disable-pip-version-check -r testdata/requirements.txt
           echo "PYTHON=$RUNNER_TEMP/fonttools/bin/python" >> "$GITHUB_ENV"
+
+      - name: Build pinned OpenType Sanitizer
+        # This revision sets the WOFF2 output limit from the decoded size;
+        # Ubuntu's older OTS inherits a 30 MiB limit that rejects the CJK fixture.
+        run: |
+          git init "$RUNNER_TEMP/ots"
+          git -C "$RUNNER_TEMP/ots" remote add origin https://github.com/khaledhosny/ots.git
+          git -C "$RUNNER_TEMP/ots" fetch --depth=1 origin c5d249ce90ab0aa3e76eb0dfad28746f407201d0
+          git -C "$RUNNER_TEMP/ots" checkout --detach FETCH_HEAD
+          meson setup "$RUNNER_TEMP/ots/build" "$RUNNER_TEMP/ots" --buildtype=release --wrap-mode=nofallback
+          meson compile -C "$RUNNER_TEMP/ots/build" ots-sanitize
+          echo "OTS_SANITIZE=$RUNNER_TEMP/ots/build/ots-sanitize" >> "$GITHUB_ENV"
 
       - name: Test
         run: go test -count=1 ./...

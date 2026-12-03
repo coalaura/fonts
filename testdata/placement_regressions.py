@@ -117,6 +117,7 @@ def readers(source, converted, mode):
 	freetype.FT_Init_FreeType.argtypes = [ct.POINTER(ct.c_void_p)]
 	freetype.FT_New_Face.argtypes = [ct.c_void_p, ct.c_char_p, ct.c_long, ct.POINTER(ct.POINTER(Face))]
 	freetype.FT_Load_Glyph.argtypes = [ct.POINTER(Face), ct.c_uint, ct.c_int32]
+	freetype.FT_Set_Char_Size.argtypes = [ct.POINTER(Face), ct.c_long, ct.c_long, ct.c_uint, ct.c_uint]
 	freetype.FT_Set_Var_Design_Coordinates.argtypes = [ct.POINTER(Face), ct.c_uint, ct.POINTER(ct.c_long)]
 	freetype.FT_Done_Face.argtypes = [ct.POINTER(Face)]
 	freetype.FT_Done_FreeType.argtypes = [ct.c_void_p]
@@ -128,6 +129,9 @@ def readers(source, converted, mode):
 			face = ct.POINTER(Face)()
 			assert freetype.FT_New_Face(handle, path.encode(), 0, ct.byref(face)) == 0
 			faces.append(face)
+			# FreeType 2.13's CFF loader scales vertical bearings even with NO_SCALE.
+			# Set an identity 26.6 scale so all returned values stay in design units.
+			assert freetype.FT_Set_Char_Size(face, 0, face.contents.upem, 72, 72) == 0
 		if mode == "composites":
 			for weight in (400, 650, 900):
 				coordinates = (ct.c_long * 1)(weight * 65536)
@@ -168,7 +172,7 @@ def readers(source, converted, mode):
 						count = ct.c_uint(1)
 						value = ct.c_int()
 						harfbuzz.hb_ot_layout_get_ligature_carets(font, direction, 1, 0, ct.byref(count), ct.byref(value))
-						assert count.value == 1 and value.value == expected, (direction, count.value, value.value)
+						assert count.value == 1 and value.value == expected, (face_index, direction, expected, count.value, value.value)
 				finally:
 					harfbuzz.hb_font_destroy(font)
 	finally:
