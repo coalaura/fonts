@@ -1,0 +1,262 @@
+# fonts
+
+Pure-Go library and CLI for decoding, inspecting, editing, creating and converting TrueType (`.ttf`), OpenType CFF/CFF2 (`.otf`) and WOFF 2.0 (`.woff2`) fonts with no CGO dependency.
+
+## Features
+
+- **Shared editable model**: Decode `.ttf`, `.otf` and `.woff2` files into a single `*fonts.Font` representation and re-encode to any supported container.
+- **Outline conversion**: Convert between TrueType (`glyf`/`loca`) and OpenType CFF/CFF2 outlines while preserving glyph IDs, OpenType layout (`GSUB`/`GPOS`), vertical metrics and variable-font axes and deltas.
+- **Explicit loss reporting**: Cross-flavor conversions return a `*fonts.ConversionReport` detailing curve approximation, coordinate quantization, removed hints, dropped tables and regenerated glyph names, with an optional strict mode.
+- **Pure-Go WOFF 2.0**: Full WOFF 2.0 encoding and decoding, including `glyf`/`loca` and `hmtx` transforms, Brotli compression, metadata/private data and font collections.
+- **Inspection, editing and creation**: Read and modify font info, names, character maps, horizontal and vertical metrics, unhinted outlines, variation metadata, layout tables and raw SFNT tables or create static fonts from cubic outlines.
+- **Safe batch CLI**: Convert multiple font files with content-based format detection, atomic writes and overwrite protection.
+
+## Installation
+
+### Library
+
+```sh
+go get github.com/coalaura/fonts
+```
+
+Requires Go 1.27 or newer (see `go.mod`).
+
+### CLI
+
+Download a prebuilt signed binary for Linux, macOS or Windows (`amd64` and `arm64`) from [GitHub Releases](https://github.com/coalaura/fonts/releases).
+
+## CLI Usage
+
+```sh
+fonts convert --to <ttf|otf|woff2> [--out-dir DIR] [--strict] FILE...
+```
+
+### Examples
+
+Convert a font to WOFF2 beside the input file:
+
+```sh
+fonts convert --to woff2 SourceSerif4-Regular.ttf
+```
+
+Batch-convert multiple fonts to OpenType CFF into a separate directory:
+
+```sh
+fonts convert --to otf --out-dir dist *.ttf
+```
+
+Refuse conversion if any information loss would occur:
+
+```sh
+fonts convert --to woff2 --strict SourceSerif4-Regular.ttf
+```
+
+### Flags
+
+| Flag | Description |
+| --- | --- |
+| `--to FORMAT` | Required. Output format: `ttf`, `otf` or `woff2`. |
+| `--out-dir DIR` | Output directory. Defaults to each input file's directory. |
+| `--strict` | Reject files that would incur any conversion loss. |
+| `--version` | Print the CLI version. |
+| `--help` | Show help for the CLI or a subcommand. |
+
+### Behavior
+
+- **Content detection**: Input formats are detected from file headers rather than file extensions.
+- **Outline flavor**: Converting to `woff2` preserves the input font's outline flavor (`TrueType` or `CFF`). Converting to `ttf` or `otf` converts outlines when the source flavor differs.
+- **Overwrite safety**: Outputs are written via sibling temporary files and linked atomically. Existing output files, duplicate batch destinations and input aliases (including symbolic and hard links) are rejected without modifying existing files.
+- **Loss reporting**: Reported losses (such as removed native hints, stripped `DSIG` signatures, discarded WOFF2 metadata/private data or curve approximation) are printed to `stderr`. Passing `--strict` fails those files instead of writing them.
+- **Collections**: Font collections (`.ttc`, `.otc` and WOFF2 collections) are not accepted by the CLI; extract individual faces with the library's collection APIs first.
+
+## Library Usage
+
+### Packages
+
+| Package | Purpose |
+| --- | --- |
+| `github.com/coalaura/fonts` | Shared `*Font` model, format auto-detection (`Decode`, `Read`, `DecodeCollection`), SFNT encoding (`Encode`, `EncodeCollection`), font creation (`Create`, `New`), shared types and sentinel errors. |
+| `github.com/coalaura/fonts/ttf` | TrueType (`glyf`/`loca`) `Codec`, `Decode`, `Encode`, `DecodeCollection` and `EncodeCollection`. |
+| `github.com/coalaura/fonts/otf` | OpenType CFF/CFF2 `Codec`, `Decode`, `Encode`, `DecodeCollection` and `EncodeCollection`. |
+| `github.com/coalaura/fonts/woff2` | Pure-Go WOFF 2.0 `Codec`, `Decode`, `Encode`, `DecodeCollection` and `EncodeCollection`. |
+
+### Decoding, Converting and Encoding
+
+`fonts.Decode` and `fonts.Read` automatically detect TrueType, OpenType CFF/CFF2 and WOFF 2.0 inputs. Use `ttf.Encode`, `otf.Encode` or `woff2.Encode` for format-specific encoding or `fonts.Encode` to write an uncompressed SFNT preserving the font's current flavor.
+
+```go
+package main
+
+import (
+	"fmt"
+	"os"
+
+	"github.com/coalaura/fonts"
+	"github.com/coalaura/fonts/woff2"
+)
+
+func main() {
+	data, err := os.ReadFile("SourceSerif4-Regular.ttf")
+	if err != nil {
+		panic(err)
+	}
+
+	face, err := fonts.Decode(data)
+	if err != nil {
+		panic(err)
+	}
+
+	converted, report, err := face.Convert(fonts.CFF, fonts.ConvertOptions{
+		Tolerance: 0.25,
+	})
+	if err != nil {
+		panic(err)
+	}
+
+	for _, loss := range report.Losses {
+		fmt.Println("loss:", loss)
+	}
+
+	output, err := woff2.Encode(converted)
+	if err != nil {
+		panic(err)
+	}
+
+	err = os.WriteFile("SourceSerif4-Regular.woff2", output, 0644)
+	if err != nil {
+		panic(err)
+	}
+}
+```
+
+`ttf.Encode` and `otf.Encode` require the font's flavor to match (`fonts.TrueType` or `fonts.CFF`) and return `fonts.ErrOutlineConversion` otherwise.
+
+### Inspecting and Editing Fonts
+
+A `*fonts.Font` owns its tables: accessors return independent copies and setters copy their inputs. Concurrent reads are safe, while edits require external synchronization. Modifying any table other than `DSIG` automatically removes any existing `DSIG` signature table.
+
+```go
+info, err := face.Info()
+if err != nil {
+	return err
+}
+
+info.Family = "Custom Serif"
+
+err = face.SetInfo(*info)
+if err != nil {
+	return err
+}
+
+coords := map[fonts.Tag]float64{"wght": 700}
+
+outline, err := face.Outline(glyphID, coords)
+if err != nil {
+	return err
+}
+
+metrics, err := face.MetricsAt(false, coords)
+if err != nil {
+	return err
+}
+
+_ = outline.Bounds()
+_ = metrics[glyphID]
+```
+
+Common methods on `*fonts.Font`:
+
+- **Metadata and names**: `Info`, `SetInfo`, `Names`, `SetName`, `WOFFMetadata`, `SetWOFFMetadata`, `WOFFVersion`, `SetWOFFVersion`.
+- **Character maps and glyphs**: `CharacterMap`, `SetCharacterMap` (preserves format 14 variation-selector mappings), `GlyphCount`, `GlyphNames`, `GlyphOffsets`.
+- **Outlines and metrics**: `Outline`, `SetOutlines`, `TrueTypeGlyph`, `Metrics`, `MetricsAt`, `SetMetrics`, `UnitsPerEm`.
+- **Variations and layout**: `IsVariable`, `Variations`, `NormalizeCoordinates`, `Layout` (`"GSUB"` or `"GPOS"`).
+- **Raw tables and validation**: `Tags`, `HasTable`, `Table`, `SetTable`, `DeleteTable`, `Clone`, `Validate`, `DataSize`, `Flavor`.
+
+### Creating a Font from Outlines
+
+`fonts.Create` builds a Unicode static OpenType font from cubic outlines (`fonts.MoveTo`, `fonts.LineTo`, `fonts.CurveTo`, `fonts.ClosePath`). Glyph `0` is the `.notdef` glyph.
+
+```go
+glyphA := fonts.Outline{
+	Segments: []fonts.Segment{
+		{Op: fonts.MoveTo, Points: [3]fonts.Vector{{X: 50, Y: 0}}},
+		{Op: fonts.LineTo, Points: [3]fonts.Vector{{X: 250, Y: 700}}},
+		{Op: fonts.CurveTo, Points: [3]fonts.Vector{{X: 400, Y: 800}, {X: 450, Y: 300}, {X: 500, Y: 0}}},
+		{Op: fonts.ClosePath},
+	},
+}
+
+spec := fonts.FontSpec{
+	Flavor:     fonts.TrueType,
+	UnitsPerEm: 1000,
+	Family:     "Example",
+	Style:      "Regular",
+	Glyphs:     []fonts.Outline{{}, glyphA},
+	Advances:   []uint16{500, 600},
+	Characters: map[rune]uint16{'A': 1},
+}
+
+face, report, err := fonts.Create(spec)
+if err != nil {
+	return err
+}
+
+_ = report
+```
+
+### Font Collections
+
+SFNT collections (`.ttc`/`.otc`) and WOFF 2.0 collections can be decoded and encoded with `DecodeCollection` and `EncodeCollection`:
+
+```go
+collection, err := fonts.DecodeCollection(data)
+if err != nil {
+	return err
+}
+
+for _, face := range collection.Fonts {
+	info, err := face.Info()
+	if err != nil {
+		return err
+	}
+
+	fmt.Println(info.Family, info.Subfamily)
+}
+
+encoded, err := woff2.EncodeCollection(collection)
+if err != nil {
+	return err
+}
+```
+
+### Conversion Options, Reports and Errors
+
+`fonts.ConvertOptions` controls outline conversion:
+
+- `Tolerance`: Maximum cubic-to-quadratic approximation error in font units before integer quantization. `0` defaults to `0.25`.
+- `Strict`: When `true`, rejects any conversion that reports information loss or geometric approximation (`fonts.ErrLossyConversion`).
+
+`fonts.ConversionReport` summarizes what changed during `Convert`, `Create` or `SetOutlines`:
+
+- `OutlineApproximation`: Maximum geometric curve approximation error in font units.
+- `CoordinateQuantization`: Maximum coordinate rounding error in font units.
+- `DroppedTables`: SFNT tables removed because they cannot be carried across outline flavors (for example hinting tables).
+- `HintsRemoved`: Whether native TrueType or CFF hints were discarded.
+- `GlyphNamesRegenerated`: Whether glyph names had to be synthesized.
+- `Losses`: Human-readable descriptions of all reported losses.
+
+Sentinel errors exported by `github.com/coalaura/fonts`:
+
+| Error | Meaning |
+| --- | --- |
+| `ErrInvalid` | Input data, table structure or arguments are invalid. |
+| `ErrUnsupported` | Requested font feature or operation is not supported. |
+| `ErrOutlineConversion` | Encoder flavor does not match the font's outline flavor; call `Convert` first. |
+| `ErrCollection` | Input is a font collection; use `DecodeCollection` instead of `Decode`. |
+| `ErrLimit` | Input or reconstructed data exceeds the `256 MiB` resource limit. |
+| `ErrUnrepresentable` | Font cannot be represented in the target outline flavor (for example bitmap-only fonts). |
+| `ErrLossyConversion` | Strict mode rejected a conversion that would lose information. |
+
+## License
+
+Licensed under the [Mozilla Public License 2.0](LICENSE).
