@@ -1,0 +1,57 @@
+name: Test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    env:
+      CGO_ENABLED: '0'
+      GOARCH: ${{ matrix.arch }}
+      FONTS_INTEGRATION: '1'
+      PYTHON: /usr/bin/python3
+      NOTO_COLOR_EMOJI: /usr/share/fonts/truetype/noto/NotoColorEmoji.ttf
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: Install independent font readers
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            fonts-noto-color-emoji \
+            libharfbuzz-bin \
+            opentype-sanitizer \
+            python3-fonttools \
+            woff2
+
+      - name: Test
+        run: go test -count=1 ./...
+
+      - name: Vet
+        run: go vet ./...
