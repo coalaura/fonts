@@ -26,7 +26,7 @@ func TestBuiltCLI(t *testing.T) {
 	t.Run("format matrix", func(t *testing.T) {
 		families := []string{"SourceSerif4-Regular", "SourceSerif4Variable-Roman"}
 		inputs := []string{"ttf", "otf", "ttf.woff2", "otf.woff2"}
-		outputs := []string{"ttf", "otf", "woff2"}
+		outputs := []string{"ttf", "otf", "woff", "woff2"}
 
 		for _, family := range families {
 			for _, inputFormat := range inputs {
@@ -262,7 +262,7 @@ func TestBuiltCLI(t *testing.T) {
 		writeCLIFile(t, web, encoded)
 
 		_, stderr = runCLI(t, binary, false, "convert", "--strict", "--to", "ttf", web)
-		if !strings.Contains(stderr, "discarded WOFF2 metadata") || !strings.Contains(stderr, "discarded WOFF2 private data") {
+		if !strings.Contains(stderr, "discarded WOFF metadata") || !strings.Contains(stderr, "discarded WOFF private data") {
 			t.Fatalf("missing container losses: %s", stderr)
 		}
 

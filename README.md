@@ -4,14 +4,15 @@
   <img alt="fonts - read, edit and convert fonts in Go, with the o drawn as editable Bezier outlines" src=".github/banner-light.svg">
 </picture>
 
-Pure-Go library and CLI for decoding, inspecting, editing, creating and converting TrueType (`.ttf`), OpenType CFF/CFF2 (`.otf`) and WOFF 2.0 (`.woff2`) fonts with no CGO dependency.
+Pure-Go library and CLI for decoding, inspecting, editing, creating and converting TrueType (`.ttf`), OpenType CFF/CFF2 (`.otf`), WOFF 1.0 (`.woff`) and WOFF 2.0 (`.woff2`) fonts with no CGO dependency.
 
 ## Features
 
-- **Shared editable model**: Decode `.ttf`, `.otf` and `.woff2` files into a single `*fonts.Font` representation and re-encode to any supported container.
+- **Shared editable model**: Decode `.ttf`, `.otf`, `.woff` and `.woff2` files into a single `*fonts.Font` representation and re-encode to any supported container.
 - **Outline conversion**: Convert between TrueType (`glyf`/`loca`) and OpenType CFF/CFF2 outlines while preserving glyph IDs, OpenType layout (`GSUB`/`GPOS`), vertical metrics and variable-font axes and deltas.
 - **Explicit loss reporting**: Cross-flavor conversions return a `*fonts.ConversionReport` detailing curve approximation, coordinate quantization, removed hints, dropped tables and regenerated glyph names, with an optional strict mode.
 - **Pure-Go WOFF 2.0**: Full WOFF 2.0 encoding and decoding, including `glyf`/`loca` and `hmtx` transforms, Brotli compression, metadata/private data and font collections.
+- **Pure-Go WOFF 1.0**: Single-face static and variable fonts with per-table zlib compression, validated checksums, and metadata/private data preserved across WOFF and WOFF2.
 - **Inspection, editing and creation**: Read and modify font info, names, character maps, horizontal and vertical metrics, unhinted outlines, variation metadata, layout tables and raw SFNT tables or create static fonts from cubic outlines.
 - **Safe batch CLI**: Convert multiple font files with content-based format detection, atomic writes and overwrite protection.
 
@@ -32,7 +33,7 @@ Download a prebuilt signed binary for Linux, macOS or Windows (`amd64` and `arm6
 ## CLI Usage
 
 ```sh
-fonts convert --to <ttf|otf|woff2> [--out-dir DIR] [--woff2-quality N] [--strict] FILE...
+fonts convert --to <ttf|otf|woff|woff2> [--out-dir DIR] [--woff-quality N] [--woff2-quality N] [--strict] FILE...
 ```
 
 ### Examples
@@ -41,6 +42,18 @@ Convert a font to WOFF2 beside the input file:
 
 ```sh
 fonts convert --to woff2 SourceSerif4-Regular.ttf
+```
+
+Convert WOFF2 to WOFF1 with zlib level 9, retaining valid metadata and private data:
+
+```sh
+fonts convert --to woff --woff-quality 9 --strict SourceSerif4Variable-Roman.otf.woff2
+```
+
+Decode a WOFF1 font to uncompressed SFNT:
+
+```sh
+fonts convert --to ttf SourceSerif4-Regular.woff
 ```
 
 Batch-convert multiple fonts to OpenType CFF into a separate directory:
@@ -59,8 +72,9 @@ fonts convert --to woff2 --strict SourceSerif4-Regular.ttf
 
 | Flag | Description |
 | --- | --- |
-| `--to FORMAT` | Required. Output format: `ttf`, `otf` or `woff2`. |
+| `--to FORMAT` | Required. Output format: `ttf`, `otf`, `woff` or `woff2`. |
 | `--out-dir DIR` | Output directory. Defaults to each input file's directory. |
+| `--woff-quality N` | WOFF1-only zlib level `0`-`9`, default `6`. Level `0` stores tables raw; metadata still uses zlib framing. |
 | `--woff2-quality N` | WOFF2-only Brotli level `0`-`11`, default `9`. Level `11` is the slower, smaller option. |
 | `--strict` | Reject reported conversion losses and geometric approximations. |
 | `--version` | Print the CLI version. |
@@ -69,9 +83,9 @@ fonts convert --to woff2 --strict SourceSerif4-Regular.ttf
 ### Behavior
 
 - **Content detection**: Input formats are detected from file headers rather than file extensions.
-- **Outline flavor**: Converting to `woff2` preserves the input font's outline flavor (`TrueType` or `CFF`). Converting to `ttf` or `otf` converts outlines when the source flavor differs.
+- **Outline flavor**: Converting to `woff` or `woff2` preserves the input font's outline flavor (`TrueType` or `CFF`, including CFF2). Converting to `ttf` or `otf` converts outlines when the source flavor differs.
 - **Overwrite safety**: Outputs are published atomically from sibling temporary files without replacing existing destinations, including files created after preflight. Duplicate batch destinations are checked using the destination filesystem's filename matching rules. Input aliases (including symbolic and hard links) are rejected. On filesystems with POSIX permissions, temporary and final files are owner-only, subject to the caller's umask; FAT/exFAT permissions follow the volume's mount policy.
-- **Loss reporting**: Reported losses (such as removed native hints, stripped `DSIG` signatures, discarded WOFF2 metadata/private data or curve approximation) are printed to `stderr`. Passing `--strict` fails those files instead of writing them.
+- **Loss reporting**: Reported losses (such as removed native hints, stripped `DSIG` signatures, discarded WOFF metadata/private data or curve approximation) are printed to `stderr`. Passing `--strict` fails those files instead of writing them. Valid metadata, private data and wrapper versions are retained between WOFF and WOFF2; uncompressed SFNT cannot carry these wrapper fields.
 - **Strict guarantee**: Strict mode rejects reported conversion losses and geometric approximations; it does not guarantee identical rendering. When a font lacks explicit vertical metrics, renderers may synthesize different glyph positions after TTF/OTF conversion, even when no loss is reported. Fonts with explicit vertical metrics retain those metrics across conversion.
 - **Collections**: Font collections (`.ttc`, `.otc` and WOFF2 collections) are not accepted by the CLI; extract individual faces with the library's collection APIs first.
 
@@ -119,11 +133,14 @@ func main() {
 | `github.com/coalaura/fonts` | Shared `*Font` model, format auto-detection (`Decode`, `Read`, `DecodeCollection`), SFNT encoding (`Encode`, `EncodeCollection`), font creation (`Create`, `New`), shared types and sentinel errors. |
 | `github.com/coalaura/fonts/ttf` | TrueType (`glyf`/`loca`) `Codec`, `Decode`, `Encode`, `DecodeCollection` and `EncodeCollection`. |
 | `github.com/coalaura/fonts/otf` | OpenType CFF/CFF2 `Codec`, `Decode`, `Encode`, `DecodeCollection` and `EncodeCollection`. |
+| `github.com/coalaura/fonts/woff` | Pure-Go single-face WOFF 1.0 `Codec`, `Decode`, `Encode` and `EncodeWithQuality`. |
 | `github.com/coalaura/fonts/woff2` | Pure-Go WOFF 2.0 `Codec`, `Decode`, `Encode`, `DecodeCollection` and `EncodeCollection`. |
 
 ### Decoding, Converting and Encoding
 
-`fonts.Decode` and `fonts.Read` automatically detect TrueType, OpenType CFF/CFF2 and WOFF 2.0 inputs. Use `ttf.Encode`, `otf.Encode` or `woff2.Encode` for format-specific encoding or `fonts.Encode` to write an uncompressed SFNT preserving the font's current flavor.
+`fonts.Decode` and `fonts.Read` automatically detect TrueType, OpenType CFF/CFF2, WOFF 1.0 and WOFF 2.0 inputs. Use `ttf.Encode`, `otf.Encode`, `woff.Encode` or `woff2.Encode` for format-specific encoding or `fonts.Encode` to write an uncompressed SFNT preserving the font's current flavor.
+
+`woff.EncodeWithQuality(face, quality)` accepts zlib levels `0`-`9`; `woff.Encode` and `woff.Codec.Encode` default to `6`. Invalid levels return `ErrInvalid`. Tables retain their contents except for SFNT `head` checksum adjustment and removal of invalidated `DSIG` signatures. Metadata must be UTF-8 WOFF metadata XML when encoding. When decoding, invalid optional metadata content is ignored, while invalid container layout, table checksums, decompressed lengths and size-limit violations are errors.
 
 `woff2.EncodeWithQuality(face, quality)` and `woff2.EncodeCollectionWithQuality(collection, quality)` accept Brotli levels `0`-`11` for both font data and metadata. The existing encoding APIs use level `9`; level `11` is slower and generally smaller. Invalid levels return `ErrInvalid`.
 

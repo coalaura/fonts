@@ -239,6 +239,32 @@ func BoundedUint32(data []byte) int {
 	return int(value)
 }
 
+// ValidateSize checks the aggregate SFNT and optional block sizes before codecs copy or compress data.
+func ValidateSize(value *Font) error {
+	if value == nil {
+		return ErrInvalid
+	}
+
+	if len(value.tables) > 4095 {
+		return ErrLimit
+	}
+
+	total := uint64(12+16*len(value.tables)) + uint64(len(value.metadata)) + uint64(len(value.privateData))
+
+	for _, table := range value.tables {
+		total += (uint64(len(table)) + 3) &^ 3
+		if total > MaxSize {
+			return ErrLimit
+		}
+	}
+
+	if total > MaxSize {
+		return ErrLimit
+	}
+
+	return nil
+}
+
 // FromTables copies decoded tables without treating them as edits.
 func FromTables(flavor Flavor, tables map[Tag][]byte) *Font {
 	font := New(flavor)

@@ -22,7 +22,7 @@ func main() {
 func command() *cli.Command {
 	return &cli.Command{
 		Name:    "fonts",
-		Usage:   "Convert TrueType, OpenType and WOFF2 fonts",
+		Usage:   "Convert TrueType, OpenType, WOFF and WOFF2 fonts",
 		Version: version,
 		Commands: []*cli.Command{
 			{
@@ -30,8 +30,9 @@ func command() *cli.Command {
 				Usage:     "Convert one or more font files",
 				ArgsUsage: "FILE...",
 				Flags: []cli.Flag{
-					&cli.StringFlag{Name: "to", Usage: "Output format: ttf, otf or woff2", Required: true},
+					&cli.StringFlag{Name: "to", Usage: "Output format: ttf, otf, woff or woff2", Required: true},
 					&cli.StringFlag{Name: "out-dir", Usage: "Output directory (default: beside each input)"},
+					&cli.IntFlag{Name: "woff-quality", Value: 6, Usage: "WOFF-only zlib quality: 0-9 (0 stores tables raw)"},
 					&cli.IntFlag{Name: "woff2-quality", Value: 9, Usage: "WOFF2 Brotli quality: 0-11 (11 is slower and smaller)"},
 					&cli.BoolFlag{Name: "strict", Usage: "Reject reported conversion losses and geometric approximations; without explicit vertical metrics, renderers may synthesize different glyph positions after TTF/OTF conversion"},
 				},

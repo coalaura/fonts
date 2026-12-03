@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/coalaura/fonts"
+	"github.com/coalaura/fonts/woff"
 	"github.com/coalaura/fonts/woff2"
 	"github.com/urfave/cli/v3"
 )
@@ -23,8 +24,8 @@ type conversion struct {
 
 func convertCommand(ctx context.Context, command *cli.Command) error {
 	format := command.String("to")
-	if format != "ttf" && format != "otf" && format != "woff2" {
-		return fmt.Errorf("unsupported output format %q: expected ttf, otf or woff2", format)
+	if format != "ttf" && format != "otf" && format != "woff" && format != "woff2" {
+		return fmt.Errorf("unsupported output format %q: expected ttf, otf, woff or woff2", format)
 	}
 
 	quality := command.Int("woff2-quality")
@@ -34,6 +35,19 @@ func convertCommand(ctx context.Context, command *cli.Command) error {
 
 	if command.IsSet("woff2-quality") && format != "woff2" {
 		return fmt.Errorf("woff2-quality requires WOFF2 output")
+	}
+
+	woffQuality := command.Int("woff-quality")
+	if woffQuality < 0 || woffQuality > 9 {
+		return fmt.Errorf("woff-quality must be between 0 and 9")
+	}
+
+	if command.IsSet("woff-quality") && format != "woff" {
+		return fmt.Errorf("woff-quality requires WOFF output")
+	}
+
+	if format == "woff" {
+		quality = woffQuality
 	}
 
 	inputs := command.Args().Slice()
@@ -140,7 +154,13 @@ func planConversions(inputs []string, directory, format string) []conversion {
 }
 
 func convertFile(job conversion, format string, strict bool, stderr io.Writer) error {
-	return convertFileWithQuality(job, format, strict, stderr, 9)
+	quality := 9
+
+	if format == "woff" {
+		quality = 6
+	}
+
+	return convertFileWithQuality(job, format, strict, stderr, quality)
 }
 
 func convertFileWithQuality(job conversion, format string, strict bool, stderr io.Writer, quality int) error {
@@ -165,13 +185,13 @@ func convertFileWithQuality(job conversion, format string, strict bool, stderr i
 	losses := make([]string, 0, 4)
 	metadata, private := font.WOFFMetadata()
 
-	if format != "woff2" {
+	if format != "woff" && format != "woff2" {
 		if len(metadata) != 0 {
-			losses = append(losses, "discarded WOFF2 metadata")
+			losses = append(losses, "discarded WOFF metadata")
 		}
 
 		if len(private) != 0 {
-			losses = append(losses, "discarded WOFF2 private data")
+			losses = append(losses, "discarded WOFF private data")
 		}
 	}
 
@@ -215,9 +235,12 @@ func convertFileWithQuality(job conversion, format string, strict bool, stderr i
 
 	var output []byte
 
-	if format == "woff2" {
+	switch format {
+	case "woff":
+		output, err = woff.EncodeWithQuality(font, quality)
+	case "woff2":
 		output, err = woff2.EncodeWithQuality(font, quality)
-	} else {
+	default:
 		output, err = fonts.Encode(font)
 	}
 

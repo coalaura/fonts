@@ -1,5 +1,5 @@
 // Package fonts provides a shared editable OpenType model and format detection.
-// The ttf, otf and woff2 packages expose format-specific codecs for the same Font.
+// The ttf, otf, woff and woff2 packages expose codecs for the same Font.
 package fonts
 
 import (
@@ -10,6 +10,7 @@ import (
 	"github.com/coalaura/fonts/internal/sfnt"
 	"github.com/coalaura/fonts/otf"
 	"github.com/coalaura/fonts/ttf"
+	"github.com/coalaura/fonts/woff"
 	"github.com/coalaura/fonts/woff2"
 )
 
@@ -91,6 +92,10 @@ func Decode(data []byte) (*Font, error) {
 
 	if string(data[:4]) == "wOF2" {
 		return woff2.Decode(data)
+	}
+
+	if string(data[:4]) == "wOFF" {
+		return woff.Decode(data)
 	}
 
 	if string(data[:4]) == "OTTO" {
