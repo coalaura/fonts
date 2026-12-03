@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="340" viewBox="0 0 1080 340" fill="none" role="img" aria-labelledby="title description">
+	<title id="title">fonts</title>
+	<desc id="description">A Source Serif wordmark with the o exposed as editable Bezier outlines. Read, edit and convert TTF, OTF and WOFF2 fonts in Go.</desc>
+	<defs>
+		<!-- Letter outlines from the repository's Source Serif 4 Regular specimen. -->
+		<path id="letter-f" d="M36 0H294V36L204 51C203 104 202 157 202 210V422H338V475H200C197 580 211 631 236 669C246 684 255 695 266 702L293 681C318 661 340 650 365 650C402 650 424 670 426 696C416 735 377 750 330 750C284 750 240 738 200 699C143 645 128 583 119 477L34 466V422H117V210C117 157 116 103 115 50L36 36Z"/>
+		<path id="letter-o" d="M274 -13C390 -13 504 70 504 235C504 401 389 488 274 488C158 488 45 401 45 235C45 70 157 -13 274 -13ZM274 32C187 32 140 101 140 235C140 370 187 442 274 442C360 442 409 370 409 235C409 101 360 32 274 32Z"/>
+		<path id="letter-n" d="M40 0H272V36L203 50C202 100 201 166 201 210V356C252 398 291 416 337 416C396 416 420 387 420 295V210C420 164 419 99 418 50L344 36V0H576V36L506 50C505 100 504 164 504 210V303C504 434 462 488 376 488C314 488 246 451 197 398L189 478L174 488L34 427V392L113 383C115 343 116 313 116 258V210C116 165 115 100 114 50L40 36Z"/>
+		<path id="letter-t" d="M205 -13C256 -13 297 6 323 40L299 66C274 48 254 39 232 39C198 39 177 61 177 112V422H313V475H178L184 611H124L98 477L9 466V422H92V186C92 147 91 126 91 101C91 23 135 -13 205 -13Z"/>
+		<path id="letter-s" d="M200 -13C329 -13 395 54 395 130C395 193 357 240 257 277L226 288C158 313 134 330 134 374C134 415 166 442 227 442C251 442 274 436 296 425L312 345H364L368 447C325 473 282 488 228 488C116 488 54 420 54 347C54 279 102 239 175 212L221 195C284 173 314 151 314 108C314 63 278 32 202 32C172 32 145 37 121 49L102 135H47L51 25C100 0 144 -13 200 -13Z"/>
+		<path id="anchor" d="M-9 -9H9V9H-9Z"/>
+		<circle id="handle" r="7"/>
+	</defs>
+	<g transform="translate(143 295) scale(0.35 -0.35)">
+		<g fill="#252d28">
+			<use href="#letter-f"/>
+			<use href="#letter-n" x="903"/>
+			<use href="#letter-t" x="1509"/>
+			<use href="#letter-s" x="1834"/>
+		</g>
+		<g transform="translate(354 0)">
+			<!-- Baseline and x-height belong to the exposed glyph, not a surrounding frame. -->
+			<path d="M-10 0H544M-10 488H544" stroke="#28765e" stroke-opacity="0.28" stroke-width="3" stroke-dasharray="8 12"/>
+			<use href="#letter-o" fill="#28765e" fill-opacity="0.06" stroke="#28765e" stroke-width="6"/>
+			<!-- Tangents use the actual cubic control points of the outer contour. -->
+			<path d="M274 488H158M45 235V401M274 -13H390M504 235V70" stroke="#28765e" stroke-width="4"/>
+			<g stroke="#28765e" stroke-width="4">
+				<use href="#handle" x="158" y="488"/>
+				<use href="#handle" x="45" y="401"/>
+				<use href="#handle" x="390" y="-13"/>
+				<use href="#handle" x="504" y="70"/>
+			</g>
+			<g fill="#17553f">
+				<use href="#anchor" x="274" y="488"/>
+				<use href="#anchor" x="45" y="235"/>
+				<use href="#anchor" x="274" y="-13"/>
+				<use href="#anchor" x="504" y="235"/>
+			</g>
+		</g>
+	</g>
+</svg>

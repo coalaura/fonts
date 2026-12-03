@@ -1,4 +1,8 @@
-# fonts
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/banner.svg">
+  <source media="(prefers-color-scheme: light)" srcset=".github/banner-light.svg">
+  <img alt="fonts - read, edit and convert fonts in Go, with the o drawn as editable Bezier outlines" src=".github/banner-light.svg">
+</picture>
 
 Pure-Go library and CLI for decoding, inspecting, editing, creating and converting TrueType (`.ttf`), OpenType CFF/CFF2 (`.otf`) and WOFF 2.0 (`.woff2`) fonts with no CGO dependency.
 
