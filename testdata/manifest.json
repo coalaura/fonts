@@ -1,5 +1,34 @@
 {
     "schema": 1,
+    "regressions": [
+        {
+            "file": "regressions/variable/Recursive.ttf",
+            "upstream": "https://github.com/google/fonts/blob/659809eda7ec80537c26fcc286990c183a71dab0/ofl/recursive/Recursive%5BCASL%2CCRSV%2CMONO%2Cslnt%2Cwght%5D.ttf",
+            "sha256": "653221ca467f4732fe6856ac493f6c409e9f56a7674abe36b2364acc89796f7c",
+            "bytes": 2379132,
+            "license": "OFL-1.1",
+            "license_file": "licenses/recursive.txt",
+            "upstream_license": "https://github.com/google/fonts/blob/659809eda7ec80537c26fcc286990c183a71dab0/ofl/recursive/OFL.txt"
+        },
+        {
+            "file": "regressions/variable/RobotoFlex.ttf",
+            "upstream": "https://github.com/googlefonts/roboto-flex/blob/04263028f0fe6dbb0cac9df9fc69e3dd69668b26/fonts/RobotoFlex%5BGRAD%2CXOPQ%2CXTRA%2CYOPQ%2CYTAS%2CYTDE%2CYTFI%2CYTLC%2CYTUC%2Copsz%2Cslnt%2Cwdth%2Cwght%5D.ttf",
+            "sha256": "94a7ea95ccee28c54885a507e3cc0a534ce41ec61d413935df0e07261a7ffe63",
+            "bytes": 1775480,
+            "license": "OFL-1.1",
+            "license_file": "licenses/roboto-flex.txt",
+            "upstream_license": "https://github.com/googlefonts/roboto-flex/blob/04263028f0fe6dbb0cac9df9fc69e3dd69668b26/OFL.txt"
+        },
+        {
+            "file": "regressions/static/OpenSans-SemiBold.ttf",
+            "upstream": "https://github.com/googlefonts/opensans/blob/6cbc400d4855abee59d85c4ed871d510399bce7b/fonts/ttf/OpenSans-SemiBold.ttf",
+            "sha256": "4a413711684a9dd564ef0f1c10cb62b5d9f7eb6df2cff962f5341a6ecd5f64ae",
+            "bytes": 150592,
+            "license": "OFL-1.1",
+            "license_file": "licenses/open-sans.txt",
+            "upstream_license": "https://github.com/googlefonts/opensans/blob/6cbc400d4855abee59d85c4ed871d510399bce7b/OFL.txt"
+        }
+    ],
     "sources": {
         "source-serif-4": {
             "repo": "adobe-fonts/source-serif",

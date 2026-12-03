@@ -25,13 +25,18 @@ func (font *Font) installCFF(outlines []variableOutline, axes int) error {
 	variable := axes > 0
 	programs := make([][]byte, len(outlines))
 	regions := make([]Region, 0, 16)
-	regionIndices := make([][]uint16, len(outlines))
+	storeIndices := make([][]uint16, 0, len(outlines))
+	storeIndexByRegions := make(map[string]int, len(outlines))
+	regionKey := make([]byte, 0, 64)
 
 	for index, outline := range outlines {
 		indices := make([]uint16, len(outline.variations))
 
 		for variationIndex, variation := range outline.variations {
 			regions = appendRegion(regions, variation.region)
+			if len(regions) > 65535 {
+				return fmt.Errorf("%w: CFF2 variation region count", ErrUnsupported)
+			}
 
 			for regionIndex, region := range regions {
 				if regionsEqual(region, variation.region) {
@@ -42,16 +47,43 @@ func (font *Font) installCFF(outlines []variableOutline, axes int) error {
 			}
 		}
 
-		regionIndices[index] = indices
+		// Reuse identical region lists instead of emitting one VarData per glyph.
+		regionKey = regionKey[:0]
 
-		programs[index], err = encodeCharstring(outline, variable, index, metrics[index].Advance)
+		for _, region := range indices {
+			regionKey = binary.BigEndian.AppendUint16(regionKey, region)
+		}
+
+		key := string(regionKey)
+
+		storeIndex, exists := storeIndexByRegions[key]
+		if !exists {
+			storeIndex = len(storeIndices)
+			storeIndexByRegions[key] = storeIndex
+			storeIndices = append(storeIndices, indices)
+		}
+
+		programs[index], err = encodeCharstring(outline, variable, storeIndex, metrics[index].Advance)
 		if err != nil {
-			return err
+			return fmt.Errorf("glyph %d: %w", index, err)
+		}
+
+		if !variable && len(programs[index]) > 65535 {
+			return fmt.Errorf("%w: glyph %d CharString exceeds 65535 bytes", ErrUnsupported, index)
 		}
 	}
 
 	if len(regions) > 65535 {
 		return ErrLimit
+	}
+
+	var globalSubroutines []byte
+
+	if variable {
+		globalSubroutines, err = compactCFF2Programs(programs)
+		if err != nil {
+			return err
+		}
 	}
 
 	charstrings, err := encodeCFFIndex(programs, variable)
@@ -68,7 +100,10 @@ func (font *Font) installCFF(outlines []variableOutline, axes int) error {
 	var data []byte
 
 	if variable {
-		store := encodeRegionStore(regions, regionIndices, axes)
+		store := encodeRegionStore(regions, storeIndices, axes)
+		if len(store) > 65535 {
+			return fmt.Errorf("%w: CFF2 variation store is %d bytes (limit 65535)", ErrUnsupported, len(store))
+		}
 
 		privateDictionary := appendDictInteger(nil, 0)
 		privateDictionary = appendDictInteger(privateDictionary, 0)
@@ -80,7 +115,7 @@ func (font *Font) installCFF(outlines []variableOutline, axes int) error {
 		}
 
 		topLength := len(matrix) + 6 + 7 + 6
-		charstringOffset := 5 + topLength + 4
+		charstringOffset := 5 + topLength + len(globalSubroutines)
 		arrayOffset := charstringOffset + len(charstrings)
 		storeOffset := arrayOffset + len(fontDictionaries)
 
@@ -95,10 +130,10 @@ func (font *Font) installCFF(outlines []variableOutline, axes int) error {
 		data = make([]byte, 0, storeOffset+len(store)+2)
 		data = append(data, 2, 0, 5, byte(topLength>>8), byte(topLength))
 		data = append(data, top...)
-		data = append(data, 0, 0, 0, 0)
+		data = append(data, globalSubroutines...)
 		data = append(data, charstrings...)
 		data = append(data, fontDictionaries...)
-		data = binary.BigEndian.AppendUint16(data, uint16(min(65535, len(store))))
+		data = binary.BigEndian.AppendUint16(data, uint16(len(store)))
 		data = append(data, store...)
 
 		font.tables["CFF2"] = data
@@ -361,7 +396,7 @@ func encodeCharstring(outline variableOutline, variable bool, variationIndex int
 	}
 
 	current := make([]Vector, len(outline.variations)+1)
-	values := make([]Vector, len(current))
+	values := make([]float64, 6*len(current))
 
 	for index, segment := range outline.outline.Segments {
 		if segment.Op == ClosePath {
@@ -392,31 +427,22 @@ func encodeCharstring(outline variableOutline, variable bool, variationIndex int
 				position.X = math.Round(position.X*65536) / 65536
 				position.Y = math.Round(position.Y*65536) / 65536
 
-				values[variant] = subtractVector(position, current[variant])
+				delta := subtractVector(position, current[variant])
+				values[point*2*len(current)+variant] = delta.X
+				values[(point*2+1)*len(current)+variant] = delta.Y
 				current[variant] = position
-			}
-
-			for axis := range 2 {
-				for _, value := range values {
-					number := value.X
-
-					if axis == 1 {
-						number = value.Y
-					}
-
-					result, err = appendCharstringNumber(result, number)
-					if err != nil {
-						return nil, err
-					}
-				}
-
-				if len(values) > 1 {
-					result = append(result, 140, 16)
-				}
 			}
 		}
 
+		result, err = appendBlendOperands(result, values[:count*2*len(current)], len(current))
+		if err != nil {
+			return nil, err
+		}
+
 		result = append(result, operator)
+		if len(result) > MaxSize {
+			return nil, ErrLimit
+		}
 	}
 
 	if !variable {
@@ -424,6 +450,65 @@ func encodeCharstring(outline variableOutline, variable bool, variationIndex int
 	}
 
 	return result, nil
+}
+
+func appendBlendOperands(destination []byte, values []float64, stride int) ([]byte, error) {
+	operands := len(values) / stride
+
+	for first := 0; first < operands; {
+		last := first + 1
+
+		varying := hasBlendDelta(values[first*stride : last*stride])
+		if varying {
+			// Earlier operands remain on the Type 2 stack after each blend.
+			limit := min(operands, first+(513-first-1)/stride)
+
+			for last < limit && hasBlendDelta(values[last*stride:(last+1)*stride]) {
+				last++
+			}
+		}
+
+		var err error
+
+		for operand := first; operand < last; operand++ {
+			destination, err = appendCharstringNumber(destination, values[operand*stride])
+			if err != nil {
+				return nil, err
+			}
+		}
+
+		if varying {
+			for operand := first; operand < last; operand++ {
+				for _, delta := range values[operand*stride+1 : (operand+1)*stride] {
+					destination, err = appendCharstringNumber(destination, delta)
+					if err != nil {
+						return nil, err
+					}
+				}
+			}
+
+			destination, err = appendCharstringNumber(destination, float64(last-first))
+			if err != nil {
+				return nil, err
+			}
+
+			destination = append(destination, 16)
+		}
+
+		first = last
+	}
+
+	return destination, nil
+}
+
+func hasBlendDelta(values []float64) bool {
+	for _, value := range values[1:] {
+		if value != 0 {
+			return true
+		}
+	}
+
+	return false
 }
 
 func appendCharstringNumber(destination []byte, value float64) ([]byte, error) {

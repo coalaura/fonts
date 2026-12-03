@@ -50,10 +50,10 @@ func (font *Font) Info() (*Info, error) {
 	}
 
 	selection := binary.BigEndian.Uint16(os2[62:])
-	if selection&1 != 0 {
-		result.Style = Italic
-	} else if selection&0x200 != 0 {
+	if binary.BigEndian.Uint16(os2) >= 4 && selection&0x200 != 0 {
 		result.Style = Oblique
+	} else if selection&1 != 0 {
+		result.Style = Italic
 	}
 
 	return result, nil
@@ -69,6 +69,11 @@ func (font *Font) SetInfo(info Info) error {
 
 	if len(font.tables["OS/2"]) < 78 || len(font.tables["head"]) < 54 || len(font.tables["post"]) < 32 || len(font.tables["hhea"]) < 36 {
 		return fmt.Errorf("%w: face metadata tables", ErrInvalid)
+	}
+
+	previous, err := font.Info()
+	if err != nil {
+		return err
 	}
 
 	variations, err := font.Variations()
@@ -174,8 +179,13 @@ func (font *Font) SetInfo(info Info) error {
 
 	nameIDs := []uint16{1, 16, 2, 17, 4}
 	values := []string{info.Family, info.Family, info.Subfamily, info.Subfamily, info.Family + " " + info.Subfamily}
+	changed := []bool{info.Family != previous.Family, info.Family != previous.Family, info.Subfamily != previous.Subfamily, info.Subfamily != previous.Subfamily, info.Family != previous.Family || info.Subfamily != previous.Subfamily}
 
 	for index, nameID := range nameIDs {
+		if !changed[index] {
+			continue
+		}
+
 		err := result.SetName(nameID, 0x409, values[index])
 		if err != nil {
 			return err

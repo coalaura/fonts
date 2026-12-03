@@ -3,6 +3,7 @@ package font
 import (
 	"encoding/binary"
 	"fmt"
+	"math"
 	"slices"
 )
 
@@ -44,7 +45,7 @@ func (font *Font) repairPointReferences(result *Font) error {
 
 		offset := int(binary.BigEndian.Uint16(data[8:]))
 		if offset != 0 {
-			err := font.repairCarets(data, offset)
+			err := font.repairCarets(result, offset)
 			if err != nil {
 				return err
 			}
@@ -304,7 +305,8 @@ func (operation *metricOperation) attachmentPoints(glyph uint16, region Region) 
 	return points, nil
 }
 
-func (font *Font) repairCarets(data []byte, offset int) error {
+func (font *Font) repairCarets(target *Font, offset int) error {
+	data := font.tables["GDEF"]
 	if offset > len(data)-4 {
 		return fmt.Errorf("%w: GDEF ligature caret list", ErrInvalid)
 	}
@@ -319,6 +321,11 @@ func (font *Font) repairCarets(data []byte, offset int) error {
 		return fmt.Errorf("%w: GDEF ligature count", ErrInvalid)
 	}
 
+	var (
+		operation *metricOperation
+		result    []byte
+	)
+
 	for index, glyphID := range glyphs {
 		position := offset + int(binary.BigEndian.Uint16(data[offset+4+index*2:]))
 
@@ -327,36 +334,131 @@ func (font *Font) repairCarets(data []byte, offset int) error {
 			return countErr
 		}
 
+		pointCarets := false
+
 		for caret := range caretCount {
 			caretOffset := position + int(binary.BigEndian.Uint16(data[position+2+caret*2:]))
 			if caretOffset > len(data)-4 {
 				return fmt.Errorf("%w: GDEF caret offset", ErrInvalid)
 			}
 
+			if binary.BigEndian.Uint16(data[caretOffset:]) == 2 {
+				pointCarets = true
+			}
+		}
+
+		if !pointCarets {
+			continue
+		}
+
+		if font.IsVariable() || font.flavor != TrueType {
+			return fmt.Errorf("%w: variable or CFF point-based ligature caret", ErrUnsupported)
+		}
+
+		if operation == nil {
+			operation, err = font.metricOperation(false)
+			if err != nil {
+				return err
+			}
+
+			result = append([]byte(nil), target.tables["GDEF"]...)
+		}
+
+		points, glyphErr := operation.attachmentPoints(glyphID, nil)
+		if glyphErr != nil {
+			return glyphErr
+		}
+		// LigGlyph and CaretValue records can both be shared. Resolve every
+		// point from the immutable source before giving this glyph its own records.
+		start := len(result)
+		if start-offset > 65535 {
+			return fmt.Errorf("%w: GDEF ligature offset", ErrUnsupported)
+		}
+
+		binary.BigEndian.PutUint16(result[offset+4+index*2:], uint16(start-offset))
+		result = binary.BigEndian.AppendUint16(result, uint16(caretCount))
+		result = append(result, make([]byte, caretCount*2)...)
+
+		for caret := range caretCount {
+			caretOffset := position + int(binary.BigEndian.Uint16(data[position+2+caret*2:]))
+
+			if len(result)-start > 65535 {
+				return fmt.Errorf("%w: GDEF caret offset", ErrUnsupported)
+			}
+
+			binary.BigEndian.PutUint16(result[start+2+caret*2:], uint16(len(result)-start))
+
 			if binary.BigEndian.Uint16(data[caretOffset:]) != 2 {
+				result, err = appendCoordinateCaret(result, data, caretOffset)
+				if err != nil {
+					return err
+				}
+
 				continue
 			}
 
-			if font.IsVariable() || font.flavor != TrueType {
-				return fmt.Errorf("%w: variable or CFF point-based ligature caret", ErrUnsupported)
-			}
-
-			glyph, glyphErr := font.expandGlyph(glyphID, nil, nil, 0)
-			if glyphErr != nil {
-				return glyphErr
-			}
-
 			point := int(binary.BigEndian.Uint16(data[caretOffset+2:]))
-			if point >= len(glyph.points) {
+			if point >= len(points) {
 				return fmt.Errorf("%w: GDEF caret point index", ErrInvalid)
 			}
 
-			binary.BigEndian.PutUint16(data[caretOffset:], 1)
-			binary.BigEndian.PutUint16(data[caretOffset+2:], uint16(int16(glyph.points[point].X)))
+			coordinate := math.Round(points[point].X)
+			if coordinate < -32768 || coordinate > 32767 {
+				return fmt.Errorf("%w: GDEF caret coordinate", ErrUnsupported)
+			}
+
+			result = binary.BigEndian.AppendUint16(result, 1)
+			result = binary.BigEndian.AppendUint16(result, uint16(int16(coordinate)))
 		}
 	}
 
+	if result != nil {
+		target.tables["GDEF"] = result
+	}
+
 	return nil
+}
+
+func appendCoordinateCaret(destination, source []byte, offset int) ([]byte, error) {
+	format := binary.BigEndian.Uint16(source[offset:])
+	if format == 1 {
+		return append(destination, source[offset:offset+4]...), nil
+	}
+
+	if format != 3 || offset > len(source)-6 {
+		return nil, fmt.Errorf("%w: GDEF caret format", ErrInvalid)
+	}
+
+	deviceOffset := int(binary.BigEndian.Uint16(source[offset+4:]))
+	if deviceOffset == 0 {
+		return append(destination, source[offset:offset+6]...), nil
+	}
+
+	device := offset + deviceOffset
+	if device > len(source)-6 {
+		return nil, fmt.Errorf("%w: GDEF caret device", ErrInvalid)
+	}
+
+	start := int(binary.BigEndian.Uint16(source[device:]))
+	end := int(binary.BigEndian.Uint16(source[device+2:]))
+	deltaFormat := binary.BigEndian.Uint16(source[device+4:])
+	size := 6
+
+	if deltaFormat != 0x8000 {
+		if deltaFormat < 1 || deltaFormat > 3 || end < start {
+			return nil, fmt.Errorf("%w: GDEF caret device format", ErrInvalid)
+		}
+
+		size += ((end-start+1)*(1<<deltaFormat) + 15) / 16 * 2
+	}
+
+	if size > len(source)-device || len(destination)+6+size > MaxSize {
+		return nil, fmt.Errorf("%w: GDEF caret device length", ErrInvalid)
+	}
+
+	destination = append(destination, source[offset:offset+4]...)
+	destination = binary.BigEndian.AppendUint16(destination, 6)
+	return append(destination, source[device:device+size]...), nil
 }
 
 func coverageGlyphs(data []byte, offset int) ([]uint16, error) {
