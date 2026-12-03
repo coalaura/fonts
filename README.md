@@ -19,7 +19,7 @@ Pure-Go library and CLI for decoding, inspecting, editing, creating and converti
 go get github.com/coalaura/fonts
 ```
 
-Requires Go 1.27 or newer (see `go.mod`).
+Requires Go 1.26 or newer (see `go.mod`).
 
 ### CLI
 
