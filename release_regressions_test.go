@@ -38,6 +38,10 @@ func TestIndependentLargeVariableFonts(t *testing.T) {
 				t.Fatal(err)
 			}
 
+			if name == "Recursive" && len(plain) >= 26674864 {
+				t.Fatalf("Recursive OTF size %d must be below v0.1.0 (26674864)", len(plain))
+			}
+
 			compressed, err := woff2.Encode(converted)
 			if err != nil {
 				t.Fatal(err)

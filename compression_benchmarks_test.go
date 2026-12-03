@@ -32,10 +32,20 @@ func BenchmarkSourceSerifCompression(b *testing.B) {
 	benchmarkCompression(b, "testdata/source-serif-4/SourceSerif4-Regular")
 }
 
+func BenchmarkRecursiveCompression(b *testing.B) {
+	benchmarkCompressionCases(b, "testdata/regressions/variable/Recursive", []string{"ttf-to-otf"})
+}
+
 func benchmarkCompression(b *testing.B, base string) {
 	b.Helper()
 
 	cases := []string{"otf-to-ttf", "ttf-to-otf", "otf-to-woff2-0", "otf-to-woff2-9", "otf-to-woff2-11"}
+
+	benchmarkCompressionCases(b, base, cases)
+}
+
+func benchmarkCompressionCases(b *testing.B, base string, cases []string) {
+	b.Helper()
 
 	for _, name := range cases {
 		b.Run(name, func(b *testing.B) {

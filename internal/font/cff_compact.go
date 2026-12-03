@@ -5,83 +5,40 @@ import "fmt"
 // Outline oversized generated programs into non-nested global subroutines.
 // Boundaries are drawing operators, where the operand stack is empty. CFF2
 // subroutines return implicitly, so no return/endchar operators are inserted.
-func compactCFF2Programs(programs [][]byte) ([]byte, error) {
-	subroutines := make([][]byte, 0)
-	indices := make(map[string]int)
-	references := make([][]int, len(programs))
+func (builder *cffSubroutineBuilder) splitProgram(glyph int) error {
+	chunks, err := splitCFF2Program(builder.programs[glyph])
+	if err != nil {
+		return err
+	}
 
-	for glyph, program := range programs {
-		if len(program) <= 65535 {
-			continue
+	if builder.references == nil {
+		builder.references = make([][]int, len(builder.programs))
+	}
+
+	calls := make([]int, 0, len(chunks))
+
+	for _, chunk := range chunks {
+		if len(chunk) > 65535 {
+			return fmt.Errorf("%w: CFF2 subroutine exceeds 65535 bytes", ErrUnsupported)
 		}
 
-		chunks, err := splitCFF2Program(program)
-		if err != nil {
-			return nil, err
-		}
-
-		references[glyph] = make([]int, 0, len(chunks))
-
-		for _, chunk := range chunks {
-			key := string(chunk)
-
-			index, exists := indices[key]
-			if !exists {
-				index = len(subroutines)
-				indices[key] = index
-				subroutines = append(subroutines, chunk)
+		index, exists := builder.indices[string(chunk)]
+		if !exists {
+			if len(builder.subroutines) >= 65536 {
+				return fmt.Errorf("%w: CFF2 subroutine operand range", ErrUnsupported)
 			}
 
-			references[glyph] = append(references[glyph], index)
-		}
-	}
-
-	if len(subroutines) > 65536 {
-		return nil, fmt.Errorf("%w: CFF2 subroutine operand range", ErrUnsupported)
-	}
-
-	bias := 107
-
-	if len(subroutines) >= 33900 {
-		bias = 32768
-	} else if len(subroutines) >= 1240 {
-		bias = 1131
-	}
-
-	for glyph, calls := range references {
-		if len(calls) == 0 {
-			continue
+			index = len(builder.subroutines)
+			builder.indices[string(chunk)] = index
+			builder.subroutines = append(builder.subroutines, chunk)
 		}
 
-		program := make([]byte, 0, len(calls)*4)
-
-		for _, index := range calls {
-			var err error
-
-			program, err = appendCharstringNumber(program, float64(index-bias))
-			if err != nil {
-				return nil, err
-			}
-
-			program = append(program, 29)
-		}
-
-		programs[glyph] = program
+		calls = append(calls, index)
 	}
 
-	for glyph, program := range programs {
-		if len(program) > 65535 {
-			return nil, fmt.Errorf("%w: glyph %d CharString exceeds 65535 bytes", ErrUnsupported, glyph)
-		}
-	}
+	builder.references[glyph] = calls
 
-	for _, program := range subroutines {
-		if len(program) > 65535 {
-			return nil, fmt.Errorf("%w: CFF2 subroutine exceeds 65535 bytes", ErrUnsupported)
-		}
-	}
-
-	return encodeCFFIndex(subroutines, true)
+	return nil
 }
 
 func splitCFF2Program(program []byte) ([][]byte, error) {

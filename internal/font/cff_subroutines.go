@@ -25,6 +25,13 @@ type drawingOccurrence struct {
 	last  int
 }
 
+type drawingCandidate struct {
+	glyph    uint32
+	first    uint32
+	last     uint32
+	sequence uint32
+}
+
 type drawingSequence struct {
 	program     []byte
 	occurrences []drawingOccurrence
@@ -39,11 +46,24 @@ type cffSubroutineBuilder struct {
 	replacements [][]*drawingSequence
 	subroutines  [][]byte
 	indices      map[string]int
+	references   [][]int
+	required     int
 	variable     bool
 }
 
+func (candidate drawingCandidate) occurrence() drawingOccurrence {
+	return drawingOccurrence{glyph: int(candidate.glyph), first: int(candidate.first), last: int(candidate.last)}
+}
+
 func (builder *cffSubroutineBuilder) compactBatch(ranges []drawingRange) {
-	sequences := make(map[uint64]*drawingSequence)
+	spanCount := 0
+
+	for _, interval := range ranges {
+		spanCount += interval.last - interval.first
+	}
+
+	sequences := make(map[uint64]drawingCandidate, spanCount)
+	repeated := make([]*drawingSequence, 0, spanCount)
 
 	for _, interval := range ranges {
 		glyph := interval.glyph
@@ -76,17 +96,38 @@ func (builder *cffSubroutineBuilder) compactBatch(ranges []drawingRange) {
 
 				body := program[span.start:end]
 
-				sequence := sequences[hash]
-				if sequence == nil {
-					sequence = &drawingSequence{program: body}
-					sequences[hash] = sequence
-				} else if !bytes.Equal(sequence.program, body) {
+				candidate, exists := sequences[hash]
+				if !exists {
+					// Glyph IDs and span indices fit the font's 32-bit table limits.
+					// Keep the map pointer-free, with one-based indices for repeats.
+					sequences[hash] = drawingCandidate{glyph: uint32(glyph), first: uint32(first), last: uint32(last + 1)}
+
+					continue
+				}
+
+				original := builder.drawingProgram(candidate.occurrence())
+				if !bytes.Equal(original, body) {
 					// A hash collision can lose an optimization, never change code.
 					continue
 				}
 
 				occurrence := drawingOccurrence{glyph: glyph, first: first, last: last + 1}
-				sequence.occurrences = append(sequence.occurrences, occurrence)
+
+				if candidate.sequence == 0 {
+					// Singletons live inline in the map; allocate discovery data only
+					// once a bytewise-verified repeat makes extraction possible.
+					sequence := &drawingSequence{
+						program:     original,
+						occurrences: []drawingOccurrence{candidate.occurrence(), occurrence},
+					}
+
+					repeated = append(repeated, sequence)
+					candidate.sequence = uint32(len(repeated))
+					sequences[hash] = candidate
+				} else {
+					sequence := repeated[candidate.sequence-1]
+					sequence.occurrences = append(sequence.occurrences, occurrence)
+				}
 			}
 		}
 	}
@@ -97,9 +138,22 @@ func (builder *cffSubroutineBuilder) compactBatch(ranges []drawingRange) {
 		returnSize = 0
 	}
 
-	candidates := make([]*drawingSequence, 0, len(sequences))
+	candidates := make([]*drawingSequence, 0, min(len(sequences), len(repeated)+len(builder.indices)))
 
-	for _, sequence := range sequences {
+	for _, candidate := range sequences {
+		var sequence *drawingSequence
+
+		if candidate.sequence == 0 {
+			body := builder.drawingProgram(candidate.occurrence())
+			if _, exists := builder.indices[string(body)]; !exists {
+				continue
+			}
+
+			sequence = &drawingSequence{program: body, occurrences: []drawingOccurrence{candidate.occurrence()}}
+		} else {
+			sequence = repeated[candidate.sequence-1]
+		}
+
 		// Four bytes cover every legal call operand plus callgsubr. Each
 		// subroutine also adds a four-byte INDEX offset and (in CFF1) return.
 		sequence.saving = len(sequence.occurrences)*(len(sequence.program)-4) - len(sequence.program) - returnSize - 4
@@ -156,7 +210,13 @@ func (builder *cffSubroutineBuilder) compactBatch(ranges []drawingRange) {
 		saving := len(available) * (len(sequence.program) - 4)
 
 		if !exists {
-			if len(builder.subroutines) == 65535 {
+			limit := 65535
+
+			if builder.variable {
+				limit = 65536
+			}
+
+			if len(builder.subroutines) >= limit {
 				continue
 			}
 
@@ -193,12 +253,61 @@ func (builder *cffSubroutineBuilder) compactBatch(ranges []drawingRange) {
 	}
 }
 
+func (builder *cffSubroutineBuilder) drawingProgram(occurrence drawingOccurrence) []byte {
+	spans := builder.spans[occurrence.glyph]
+
+	return builder.programs[occurrence.glyph][spans[occurrence.first].start:spans[occurrence.last-1].end]
+}
+
 func (builder *cffSubroutineBuilder) encode() ([]byte, error) {
 	if len(builder.subroutines) == 0 {
 		return encodeCFFIndex(nil, builder.variable)
 	}
 
-	bias := subroutineBias(len(builder.subroutines))
+	compacted, saved, compactionErr := builder.compactPrograms(len(builder.subroutines), true)
+
+	encoded, err := encodeCFFIndex(builder.subroutines, builder.variable)
+	if err != nil {
+		return nil, err
+	}
+
+	baseline, err := encodeCFFIndex(builder.subroutines[:builder.required], builder.variable)
+	if err != nil {
+		return nil, err
+	}
+
+	var (
+		baselinePrograms = builder.programs
+		baselineSaved    int
+		baselineErr      error
+	)
+
+	if builder.required != 0 {
+		baselinePrograms, baselineSaved, baselineErr = builder.compactPrograms(builder.required, false)
+	}
+
+	// Compare against mandatory splitting alone, including any call-width
+	// changes at bias thresholds and the entire Global Subrs INDEX overhead.
+	// Bias changes can also push either set of calls past the CharString limit.
+	unprofitable := saved-baselineSaved <= len(encoded)-len(baseline)
+
+	if baselineErr == nil && (compactionErr != nil || unprofitable) {
+		copy(builder.programs, baselinePrograms)
+
+		return baseline, nil
+	}
+
+	if compactionErr != nil {
+		return nil, compactionErr
+	}
+
+	copy(builder.programs, compacted)
+
+	return encoded, nil
+}
+
+func (builder *cffSubroutineBuilder) compactPrograms(count int, extract bool) ([][]byte, int, error) {
+	bias := subroutineBias(count)
 	compacted := make([][]byte, len(builder.programs))
 	saved := 0
 
@@ -208,8 +317,24 @@ func (builder *cffSubroutineBuilder) encode() ([]byte, error) {
 			copied int
 		)
 
+		if len(builder.references) != 0 && len(builder.references[glyph]) != 0 {
+			calls := builder.references[glyph]
+			result = make([]byte, 0, len(calls)*4)
+
+			for _, index := range calls {
+				result, _ = appendCharstringNumber(result, float64(index-bias))
+				result = append(result, 29)
+			}
+
+			if len(result) > 65535 {
+				return nil, 0, fmt.Errorf("%w: glyph %d CharString exceeds 65535 bytes", ErrUnsupported, glyph)
+			}
+
+			copied = len(program)
+		}
+
 		for index, sequence := range builder.replacements[glyph] {
-			if sequence == nil {
+			if !extract || sequence == nil {
 				continue
 			}
 
@@ -237,37 +362,12 @@ func (builder *cffSubroutineBuilder) encode() ([]byte, error) {
 		saved += len(program) - len(result)
 	}
 
-	encoded, err := encodeCFFIndex(builder.subroutines, builder.variable)
-	if err != nil {
-		return nil, err
-	}
-
-	emptySize := 2
-
-	if builder.variable {
-		emptySize = 4
-	}
-
-	// CharStrings INDEX offsets remain four bytes, so their overhead is
-	// unchanged. Include the entire new Global Subrs INDEX in the decision.
-	if saved <= len(encoded)-emptySize {
-		return encodeCFFIndex(nil, builder.variable)
-	}
-
-	copy(builder.programs, compacted)
-
-	return encoded, nil
+	return compacted, saved, nil
 }
 
 // Only complete drawing operations are extracted: calls begin and end with
 // an empty operand stack, and blends retain their caller's variation context.
 func compactCFFPrograms(programs [][]byte, variable bool) ([]byte, error) {
-	for _, program := range programs {
-		if variable && len(program) > 65535 {
-			return compactCFF2Programs(programs)
-		}
-	}
-
 	builder := cffSubroutineBuilder{
 		programs:     programs,
 		spans:        make([][]drawingSpan, len(programs)),
@@ -279,6 +379,15 @@ func compactCFFPrograms(programs [][]byte, variable bool) ([]byte, error) {
 	}
 
 	for glyph, program := range programs {
+		if variable && len(program) > 65535 {
+			err := builder.splitProgram(glyph)
+			if err != nil {
+				return nil, err
+			}
+
+			continue
+		}
+
 		spans, err := drawingSpans(program, variable)
 		if err != nil {
 			return nil, err
@@ -288,6 +397,8 @@ func compactCFFPrograms(programs [][]byte, variable bool) ([]byte, error) {
 		builder.used[glyph] = make([]bool, len(spans))
 		builder.replacements[glyph] = make([]*drawingSequence, len(spans))
 	}
+
+	builder.required = len(builder.subroutines)
 
 	// Bound candidate storage independently of font size. Keep the shared
 	// subroutine dictionary across batches and assign call bias only at the end.
