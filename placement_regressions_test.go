@@ -265,6 +265,92 @@ func TestIndependentFullSizeCIDFont(t *testing.T) {
 	// Older Google CLI builds cap output at 30 MiB. OTS decodes this larger
 	// WOFF2 with an appropriately sized buffer before validating its tables.
 	outputs := []string{ttfPath, filepath.Join(directory, "sanitized-web.ttf")}
+
+	restored, restoredReport, err := converted.Convert(fonts.CFF, fonts.ConvertOptions{})
+	if err != nil {
+		t.Fatalf("CID CFF1 conversion: %v, %+v", err, restoredReport)
+	}
+
+	restoredNames, err := restored.GlyphNames()
+	if err != nil || len(restoredNames) != 0 || restored.GlyphCount() != 65535 || !restored.HasTable("CFF ") || restoredReport.GlyphNamesRegenerated {
+		t.Fatalf("CID CFF1 glyphs/names: %v", err)
+	}
+
+	orientations := []bool{false, true}
+
+	verticalOrigins, _ := restored.Table("VORG")
+	if len(verticalOrigins) != 8+65535*4 || binary.BigEndian.Uint16(verticalOrigins[6:]) != 65535 {
+		t.Fatal("missing per-glyph vertical origins")
+	}
+
+	for _, vertical := range orientations {
+		originalMetrics, metricsErr := source.Metrics(vertical)
+		if metricsErr != nil {
+			t.Fatal(metricsErr)
+		}
+
+		trueTypeMetrics, metricsErr := converted.Metrics(vertical)
+		if metricsErr != nil {
+			t.Fatal(metricsErr)
+		}
+
+		restoredMetrics, metricsErr := restored.Metrics(vertical)
+		if metricsErr != nil {
+			t.Fatal(metricsErr)
+		}
+
+		for index, metric := range restoredMetrics {
+			if metric.Advance != trueTypeMetrics[index].Advance || metric.Advance != originalMetrics[index].Advance {
+				t.Fatalf("round trip changed glyph %d advance (vertical=%v)", index, vertical)
+			}
+
+			if vertical {
+				native, glyphErr := converted.TrueTypeGlyph(uint16(index))
+				if glyphErr != nil {
+					t.Fatal(glyphErr)
+				}
+
+				identifier := binary.BigEndian.Uint16(verticalOrigins[8+index*4:])
+				origin := int16(binary.BigEndian.Uint16(verticalOrigins[10+index*4:]))
+
+				if identifier != uint16(index) || origin != native.Bounds.YMax+trueTypeMetrics[index].Bearing {
+					t.Fatalf("round trip changed glyph %d vertical origin", index)
+				}
+			}
+		}
+	}
+
+	for _, tag := range tags {
+		before, _ := source.Table(tag)
+		after, _ := restored.Table(tag)
+
+		if !bytes.Equal(before, after) {
+			t.Fatalf("round trip changed %s", tag)
+		}
+	}
+
+	encoders := []fonts.Encoder{otf.Codec{}, woff2.Codec{}}
+	extensions := []string{"otf", "woff2"}
+
+	for index, encoder := range encoders {
+		encoded, encodeErr := encoder.Encode(restored)
+		if encodeErr != nil {
+			t.Fatal(encodeErr)
+		}
+
+		output := filepath.Join(directory, "restored."+extensions[index])
+		sanitized := filepath.Join(directory, "sanitized-restored-"+extensions[index]+".otf")
+
+		writeTestFile(t, output, encoded)
+		runIndependent(t, ots, output, sanitized)
+
+		outputs = append(outputs, sanitized)
+
+		if index == 0 {
+			outputs = append(outputs, output)
+		}
+	}
+
 	texts := []string{"\u65e5\u672c\u8a9e\u3001\u6f22\u5b57\u3002", "\u304c\u3063\u3053\u3046\u300c\u30ab\u30bf\u30ab\u30ca\u300d", "AV fi 123\uff08\uff09"}
 	directions := []string{"ltr", "ttb"}
 

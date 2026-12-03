@@ -138,10 +138,6 @@ func (font *Font) installCFF(outlines []variableOutline, axes int) error {
 
 		font.tables["CFF2"] = data
 	} else {
-		if len(outlines) > 65145 {
-			return fmt.Errorf("%w: CFF1 glyph name SID limit", ErrUnsupported)
-		}
-
 		postScript := "ConvertedFont"
 
 		records, namesErr := font.Names()
@@ -163,18 +159,34 @@ func (font *Font) installCFF(outlines []variableOutline, axes int) error {
 			return indexErr
 		}
 
-		strings := make([][]byte, len(outlines)-1)
-
 		glyphNames, glyphNameErr := font.GlyphNames()
 		if glyphNameErr != nil {
 			return glyphNameErr
 		}
 
-		for index := range strings {
-			strings[index] = strconv.AppendInt([]byte("gid"), int64(index+1), 10)
+		cid := len(outlines) > 65145
+		if cid && len(glyphNames) != 0 {
+			return fmt.Errorf("%w: CFF1 glyph name SID limit", ErrUnsupported)
+		}
 
-			if len(glyphNames) == len(outlines) {
-				strings[index] = []byte(glyphNames[index+1])
+		stringCount := len(outlines) - 1
+
+		if cid {
+			stringCount = 2
+		}
+
+		strings := make([][]byte, stringCount)
+
+		if cid {
+			strings[0] = []byte("Adobe")
+			strings[1] = []byte("Identity")
+		} else {
+			for index := range strings {
+				if len(glyphNames) == len(outlines) {
+					strings[index] = []byte(glyphNames[index+1])
+				} else {
+					strings[index] = strconv.AppendInt([]byte("gid"), int64(index+1), 10)
+				}
 			}
 		}
 
@@ -191,22 +203,49 @@ func (font *Font) installCFF(outlines []variableOutline, axes int) error {
 
 		fontBox = append(fontBox, 5)
 		topLength := len(matrix) + len(fontBox) + 6 + 6 + 11
+
+		if cid {
+			// ROS, CIDCount, FDArray and FDSelect replace the top-level Private.
+			topLength += 17 + 7 + 7 + 7 - 11
+		}
+
 		// INDEX uses four-byte offsets, so a one-element INDEX has 11 bytes
 		// of framing. Fixed-width DICT operands make offsets independent of
 		// their encoded magnitude.
 		charstringOffset := 4 + len(names) + 11 + topLength + len(stringIndex) + 2
 		charsetOffset := charstringOffset + len(charstrings)
 		privateOffset := charsetOffset + 1 + (len(outlines)-1)*2
+		arrayOffset := privateOffset
+		selectOffset := arrayOffset + 22
 
-		top := append([]byte(nil), matrix...)
+		top := make([]byte, 0, topLength)
+
+		if cid {
+			top = appendDictInteger(top, 391)
+			top = appendDictInteger(top, 392)
+			top = appendDictInteger(top, 0)
+			top = append(top, 12, 30)
+			top = appendDictInteger(top, len(outlines))
+			top = append(top, 12, 34)
+		}
+
+		top = append(top, matrix...)
 		top = append(top, fontBox...)
 		top = appendDictInteger(top, charstringOffset)
 		top = append(top, 17)
 		top = appendDictInteger(top, charsetOffset)
 		top = append(top, 15)
-		top = appendDictInteger(top, 0)
-		top = appendDictInteger(top, privateOffset)
-		top = append(top, 18)
+
+		if cid {
+			top = appendDictInteger(top, arrayOffset)
+			top = append(top, 12, 36)
+			top = appendDictInteger(top, selectOffset)
+			top = append(top, 12, 37)
+		} else {
+			top = appendDictInteger(top, 0)
+			top = appendDictInteger(top, privateOffset)
+			top = append(top, 18)
+		}
 
 		topIndex, topErr := encodeCFFIndex([][]byte{top}, false)
 		if topErr != nil {
@@ -223,7 +262,30 @@ func (font *Font) installCFF(outlines []variableOutline, axes int) error {
 		data = append(data, 0)
 
 		for index := 1; index < len(outlines); index++ {
-			data = binary.BigEndian.AppendUint16(data, uint16(index+390))
+			identifier := index + 390
+
+			if cid {
+				identifier = index
+			}
+
+			data = binary.BigEndian.AppendUint16(data, uint16(identifier))
+		}
+
+		if cid {
+			// One FD with an empty Private DICT and one format-3 FDSelect range
+			// assign every glyph to the same unhinted font dictionary.
+			private := appendDictInteger(nil, 0)
+			private = appendDictInteger(private, selectOffset)
+			private = append(private, 18)
+
+			array, arrayErr := encodeCFFIndex([][]byte{private}, false)
+			if arrayErr != nil {
+				return arrayErr
+			}
+
+			data = append(data, array...)
+			data = append(data, 3, 0, 1, 0, 0, 0)
+			data = binary.BigEndian.AppendUint16(data, uint16(len(outlines)))
 		}
 
 		font.tables["CFF "] = data

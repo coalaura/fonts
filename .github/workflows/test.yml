@@ -4,6 +4,7 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -33,10 +34,12 @@ jobs:
       NOTO_SANS_CJK: /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc
     steps:
       - name: Check out source
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
 
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
 
@@ -79,3 +82,9 @@ jobs:
 
       - name: Vet
         run: go vet ./...
+
+      - name: Test 32-bit bounds
+        if: matrix.arch == 'amd64'
+        env:
+          GOARCH: '386'
+        run: go test -count=1 -run 'Test(CFFUnsignedCounts|UnsignedCollectionCount|WOFFPrivateDataEndsAtEOF|MalformedContainers|MalformedStructuredTables|NullLookupList|CFF2VariationStoreLimit|ReconstructHmtx)$' ./...

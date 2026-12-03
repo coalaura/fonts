@@ -202,7 +202,7 @@ func (font *Font) convert(flavor Flavor, options ConvertOptions) (*Font, *Conver
 		err = result.installCFF(outlines, len(variations.Axes))
 
 		report.CoordinateQuantization = math.Sqrt(0.5) * float64(maximumRegions+1) / 65536
-		report.GlyphNamesRegenerated = !font.IsVariable() && len(glyphNames) == 0
+		report.GlyphNamesRegenerated = !font.IsVariable() && len(glyphNames) == 0 && len(outlines) <= 65145
 	} else {
 		err = result.installTrueType(outlines, len(variations.Axes), tolerance)
 

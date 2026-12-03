@@ -1,0 +1,41 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+
+	"github.com/urfave/cli/v3"
+)
+
+var version = "dev"
+
+func main() {
+	err := command().Run(context.Background(), os.Args)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+
+		os.Exit(1)
+	}
+}
+
+func command() *cli.Command {
+	return &cli.Command{
+		Name:    "fonts",
+		Usage:   "Convert TrueType, OpenType and WOFF2 fonts",
+		Version: version,
+		Commands: []*cli.Command{
+			{
+				Name:      "convert",
+				Usage:     "Convert one or more font files",
+				ArgsUsage: "FILE...",
+				Flags: []cli.Flag{
+					&cli.StringFlag{Name: "to", Usage: "Output format: ttf, otf or woff2", Required: true},
+					&cli.StringFlag{Name: "out-dir", Usage: "Output directory (default: beside each input)"},
+					&cli.BoolFlag{Name: "strict", Usage: "Reject files with conversion losses"},
+				},
+				Action: convertCommand,
+			},
+		},
+	}
+}

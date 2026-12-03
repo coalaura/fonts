@@ -60,9 +60,16 @@ func (font *Font) Layout(tag Tag) (*Layout, error) {
 	result := &Layout{}
 	lookupOffset := int(binary.BigEndian.Uint16(data[8:]))
 
-	lookupCount, err := listCount(data, lookupOffset, 2)
-	if err != nil {
-		return nil, err
+	var (
+		lookupCount int
+		err         error
+	)
+
+	if lookupOffset != 0 {
+		lookupCount, err = listCount(data, lookupOffset, 2)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	result.Lookups = make([]Lookup, lookupCount)
