@@ -19,6 +19,10 @@ func (font *Font) GlyphNames() ([]string, error) {
 			return nil, err
 		}
 
+		if cff.cid {
+			return font.postGlyphNames()
+		}
+
 		if len(cff.charset) == 0 {
 			return nil, fmt.Errorf("%w: predefined CFF expert charset", ErrUnsupported)
 		}
@@ -27,9 +31,7 @@ func (font *Font) GlyphNames() ([]string, error) {
 		names := make([]string, len(cff.charset))
 
 		for index, sid := range cff.charset {
-			if cff.cid && index != 0 {
-				names[index] = fmt.Sprintf("cid%05d", sid)
-			} else if int(sid) < len(standard) {
+			if int(sid) < len(standard) {
 				names[index] = standard[sid]
 			} else if int(sid)-391 < len(cff.strings) {
 				names[index] = string(cff.strings[int(sid)-391])
@@ -41,6 +43,10 @@ func (font *Font) GlyphNames() ([]string, error) {
 		return names, nil
 	}
 
+	return font.postGlyphNames()
+}
+
+func (font *Font) postGlyphNames() ([]string, error) {
 	data := font.tables["post"]
 	if len(data) < 32 || binary.BigEndian.Uint32(data) == 0x30000 {
 		return nil, nil

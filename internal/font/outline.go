@@ -247,6 +247,7 @@ func (operation *metricOperation) expandGlyph(glyphID uint16, coordinates []floa
 
 		if component.Flags&ComponentXY != 0 {
 			translation = Vector{X: float64(component.Argument1), Y: float64(component.Argument2)}
+			translation = addVector(translation, deltas[index])
 
 			if component.Flags&0x800 != 0 {
 				translation = Vector{X: (float64(matrix[0])*translation.X + float64(matrix[2])*translation.Y) / 16384, Y: (float64(matrix[1])*translation.X + float64(matrix[3])*translation.Y) / 16384}
@@ -258,8 +259,6 @@ func (operation *metricOperation) expandGlyph(glyphID uint16, coordinates []floa
 
 			translation = subtractVector(result.points[component.Argument1], child.points[component.Argument2])
 		}
-
-		translation = addVector(translation, deltas[index])
 
 		for pointIndex := range child.points {
 			child.points[pointIndex] = addVector(child.points[pointIndex], translation)

@@ -287,9 +287,19 @@ func (operation *metricOperation) attachmentPoints(glyph uint16, region Region) 
 	}
 
 	points := make([]Vector, 0, len(outline.Segments)*3)
+	contourStart := 0
 
 	for _, segment := range outline.Segments {
+		if segment.Op == MoveTo {
+			contourStart = len(points)
+		}
+
 		if segment.Op == ClosePath {
+			// FreeType removes an explicit duplicate closing point in CFF outlines.
+			if len(points) > contourStart+1 && points[len(points)-1] == points[contourStart] {
+				points = points[:len(points)-1]
+			}
+
 			continue
 		}
 
@@ -322,8 +332,10 @@ func (font *Font) repairCarets(target *Font, offset int) error {
 	}
 
 	var (
-		operation *metricOperation
-		result    []byte
+		operation      *metricOperation
+		afterOperation *metricOperation
+		regions        []Region
+		result         []byte
 	)
 
 	for index, glyphID := range glyphs {
@@ -351,12 +363,18 @@ func (font *Font) repairCarets(target *Font, offset int) error {
 			continue
 		}
 
-		if font.IsVariable() || font.flavor != TrueType {
-			return fmt.Errorf("%w: variable or CFF point-based ligature caret", ErrUnsupported)
-		}
-
 		if operation == nil {
 			operation, err = font.metricOperation(false)
+			if err != nil {
+				return err
+			}
+
+			afterOperation, err = target.metricOperation(false)
+			if err != nil {
+				return err
+			}
+
+			regions, err = operation.attachmentRegions()
 			if err != nil {
 				return err
 			}
@@ -402,6 +420,28 @@ func (font *Font) repairCarets(target *Font, offset int) error {
 				return fmt.Errorf("%w: GDEF caret point index", ErrInvalid)
 			}
 
+			mapped := -1
+
+			// Explicit vertical metrics preserve the origin used by directional
+			// point carets. Synthesized origins differ between outline formats.
+			if font.HasTable("vmtx") && target.HasTable("vmtx") {
+				mapped, err = operation.remapCaretPoint(afterOperation, glyphID, point, points[point], regions)
+				if err != nil {
+					return err
+				}
+			}
+
+			if mapped >= 0 {
+				result = binary.BigEndian.AppendUint16(result, 2)
+				result = binary.BigEndian.AppendUint16(result, uint16(mapped))
+
+				continue
+			}
+
+			if font.IsVariable() {
+				return fmt.Errorf("%w: variable directional GDEF caret has no stable target point", ErrUnsupported)
+			}
+
 			coordinate := math.Round(points[point].X)
 			if coordinate < -32768 || coordinate > 32767 {
 				return fmt.Errorf("%w: GDEF caret coordinate", ErrUnsupported)
@@ -417,6 +457,45 @@ func (font *Font) repairCarets(target *Font, offset int) error {
 	}
 
 	return nil
+}
+
+func (operation *metricOperation) remapCaretPoint(target *metricOperation, glyph uint16, point int, value Vector, regions []Region) (int, error) {
+	points, err := target.attachmentPoints(glyph, nil)
+	if err != nil {
+		return -1, err
+	}
+
+	for candidate, targetValue := range points {
+		if candidate > 65535 || targetValue != value {
+			continue
+		}
+
+		matches := true
+
+		for _, region := range regions {
+			before, beforeErr := operation.attachmentPoints(glyph, region)
+			if beforeErr != nil {
+				return -1, beforeErr
+			}
+
+			after, afterErr := target.attachmentPoints(glyph, region)
+			if afterErr != nil {
+				return -1, afterErr
+			}
+
+			if point >= len(before) || candidate >= len(after) || before[point] != after[candidate] {
+				matches = false
+
+				break
+			}
+		}
+
+		if matches {
+			return candidate, nil
+		}
+	}
+
+	return -1, nil
 }
 
 func appendCoordinateCaret(destination, source []byte, offset int) ([]byte, error) {

@@ -1,0 +1,188 @@
+import ctypes as ct
+import ctypes.util
+import os
+import struct
+import sys
+
+from fontTools.fontBuilder import FontBuilder
+from fontTools.pens.ttGlyphPen import TTGlyphPen
+from fontTools.ttLib import TTFont, newTable
+from fontTools.ttLib.tables._g_l_y_f import Glyph, GlyphComponent
+from fontTools.ttLib.tables.TupleVariation import TupleVariation
+
+
+def polygon(points):
+	pen = TTGlyphPen(None)
+	if points:
+		pen.moveTo(points[0])
+		for point in points[1:]:
+			pen.lineTo(point)
+		pen.closePath()
+	return pen.glyph()
+
+
+def builder(glyphs):
+	font = FontBuilder(1000, isTTF=True)
+	font.setupGlyphOrder(list(glyphs))
+	font.setupCharacterMap({65 + index: name for index, name in enumerate(list(glyphs)[1:])})
+	font.setupGlyf(glyphs)
+	font.setupHorizontalMetrics({name: (700, 0) for name in glyphs})
+	font.setupHorizontalHeader(ascent=900, descent=-100)
+	font.setupNameTable({"familyName": "Placement Regression", "styleName": "Regular", "psName": "PlacementRegression"})
+	font.setupOS2(sTypoAscender=900, sTypoDescender=-100, usWinAscent=900, usWinDescent=100)
+	font.setupPost()
+	return font
+
+
+def prepare(directory):
+	base = polygon([(0, 0), (200, 0), (200, 200), (0, 200)])
+	scaled = Glyph()
+	scaled.numberOfContours = -1
+	component = GlyphComponent()
+	component.glyphName = "base"
+	component.x = 0
+	component.y = 0
+	component.transform = [[0.5, 0], [0, 0.5]]
+	component.flags = 0x800
+	scaled.components = [component]
+	attached = Glyph()
+	attached.numberOfContours = -1
+	anchor = GlyphComponent()
+	anchor.glyphName = "base"
+	anchor.x = 0
+	anchor.y = 0
+	anchor.transform = [[0.5, 0], [0, 0.5]]
+	anchor.flags = 0x1000
+	follower = GlyphComponent()
+	follower.glyphName = "base"
+	follower.firstPt = 1
+	follower.secondPt = 0
+	follower.transform = [[0.5, 0], [0, 0.5]]
+	follower.flags = 0
+	attached.components = [anchor, follower]
+	font = builder({".notdef": polygon([]), "base": base, "scaled": scaled, "attached": attached})
+	font.setupFvar([("wght", 400, 400, 900, "Weight")], [])
+	font.setupGvar({
+		"scaled": [TupleVariation({"wght": (0, 1, 1)}, [(200, 0)] + [(0, 0)] * 4)],
+		"attached": [TupleVariation({"wght": (0, 1, 1)}, [(0, 0), (100, 0)] + [(0, 0)] * 4)],
+	})
+	font.font["head"].flags |= 2
+	font.save(os.path.join(directory, "composites.ttf"))
+	for curved in (False, True):
+		pen = TTGlyphPen(None)
+		pen.moveTo((0, 0))
+		for point in [(50, 0), (50, 50), (0, 50)]:
+			pen.lineTo(point)
+		pen.closePath()
+		pen.moveTo((0, 100))
+		if curved:
+			pen.qCurveTo((350, 100), (350, 600))
+		else:
+			pen.lineTo((350, 100))
+			pen.lineTo((350, 600))
+		pen.lineTo((0, 600))
+		pen.closePath()
+		font = builder({".notdef": polygon([]), "caret": pen.glyph()})
+		font.setupVerticalMetrics({".notdef": (1000, 800), "caret": (1000, 200)})
+		font.setupVerticalHeader(ascent=800, descent=-200)
+		gdef = newTable("GDEF")
+		# Header, LigCaretList, coverage, LigGlyph, point-based CaretValue.
+		gdef.decompile(struct.pack(">I16H", 0x10000, 0, 0, 12, 0, 6, 1, 12, 1, 1, 1, 1, 4, 2, 5, 0, 0), font.font)
+		font.font["GDEF"] = gdef
+		font.save(os.path.join(directory, "caret-curve.ttf" if curved else "caret.ttf"))
+
+
+class Vector(ct.Structure):
+	_fields_ = [("x", ct.c_long), ("y", ct.c_long)]
+
+
+class Bitmap(ct.Structure):
+	_fields_ = [("rows", ct.c_uint), ("width", ct.c_uint), ("pitch", ct.c_int), ("buffer", ct.c_void_p), ("grays", ct.c_ushort), ("mode", ct.c_ubyte), ("palette_mode", ct.c_ubyte), ("palette", ct.c_void_p)]
+
+
+class Outline(ct.Structure):
+	_fields_ = [("contours_count", ct.c_short), ("points_count", ct.c_short), ("points", ct.POINTER(Vector)), ("tags", ct.c_void_p), ("contours", ct.POINTER(ct.c_short)), ("flags", ct.c_int)]
+
+
+class Slot(ct.Structure):
+	_fields_ = [("library", ct.c_void_p), ("face", ct.c_void_p), ("next", ct.c_void_p), ("glyph_index", ct.c_uint), ("generic", ct.c_void_p * 2), ("metrics", ct.c_long * 8), ("linear", ct.c_long * 2), ("advance", Vector), ("format", ct.c_uint), ("bitmap", Bitmap), ("left", ct.c_int), ("top", ct.c_int), ("outline", Outline)]
+
+
+class Face(ct.Structure):
+	_fields_ = [("flags", ct.c_long * 5), ("family", ct.c_void_p), ("style", ct.c_void_p), ("sizes_count", ct.c_int), ("sizes", ct.c_void_p), ("charmaps_count", ct.c_int), ("charmaps", ct.c_void_p), ("generic", ct.c_void_p * 2), ("bbox", ct.c_long * 4), ("upem", ct.c_ushort), ("dimensions", ct.c_short * 7), ("glyph", ct.POINTER(Slot))]
+
+
+def readers(source, converted, mode):
+	freetype = ct.CDLL(ctypes.util.find_library("freetype"))
+	freetype.FT_Init_FreeType.argtypes = [ct.POINTER(ct.c_void_p)]
+	freetype.FT_New_Face.argtypes = [ct.c_void_p, ct.c_char_p, ct.c_long, ct.POINTER(ct.POINTER(Face))]
+	freetype.FT_Load_Glyph.argtypes = [ct.POINTER(Face), ct.c_uint, ct.c_int32]
+	freetype.FT_Set_Var_Design_Coordinates.argtypes = [ct.POINTER(Face), ct.c_uint, ct.POINTER(ct.c_long)]
+	freetype.FT_Done_Face.argtypes = [ct.POINTER(Face)]
+	freetype.FT_Done_FreeType.argtypes = [ct.c_void_p]
+	handle = ct.c_void_p()
+	assert freetype.FT_Init_FreeType(ct.byref(handle)) == 0
+	faces = []
+	try:
+		for path in (source, converted):
+			face = ct.POINTER(Face)()
+			assert freetype.FT_New_Face(handle, path.encode(), 0, ct.byref(face)) == 0
+			faces.append(face)
+		if mode == "composites":
+			for weight in (400, 650, 900):
+				coordinates = (ct.c_long * 1)(weight * 65536)
+				for face in faces:
+					assert freetype.FT_Set_Var_Design_Coordinates(face, 1, coordinates) == 0
+				for glyph in (2, 3):
+					outlines = []
+					for face in faces:
+						assert freetype.FT_Load_Glyph(face, glyph, 3) == 0
+						outline = face.contents.glyph.contents.outline
+						edges = []
+						start = 0
+						for contour in range(outline.contours_count):
+							end = outline.contours[contour] + 1
+							points = [(outline.points[index].x, outline.points[index].y) for index in range(start, end)]
+							edges.extend(tuple(sorted((first, second))) for first, second in zip(points, points[1:] + points[:1]))
+							start = end
+						outlines.append(sorted(edges))
+					assert outlines[0] == outlines[1], (weight, glyph, outlines)
+					expected = 100 + (weight - 400) / 5 if glyph == 2 else 200
+					assert max(point[0] for edge in outlines[0] for point in edge) == expected, (weight, glyph, outlines)
+		else:
+			harfbuzz = ct.CDLL(ctypes.util.find_library("harfbuzz"))
+			harfbuzz.hb_ft_font_create_referenced.argtypes = [ct.POINTER(Face)]
+			harfbuzz.hb_ft_font_create_referenced.restype = ct.c_void_p
+			harfbuzz.hb_ft_font_set_load_flags.argtypes = [ct.c_void_p, ct.c_int]
+			harfbuzz.hb_font_set_scale.argtypes = [ct.c_void_p, ct.c_int, ct.c_int]
+			harfbuzz.hb_ot_layout_get_ligature_carets.argtypes = [ct.c_void_p, ct.c_int, ct.c_uint, ct.c_uint, ct.POINTER(ct.c_uint), ct.POINTER(ct.c_int)]
+			harfbuzz.hb_font_destroy.argtypes = [ct.c_void_p]
+			for face_index, face in enumerate(faces):
+				font = harfbuzz.hb_ft_font_create_referenced(face)
+				try:
+					harfbuzz.hb_ft_font_set_load_flags(font, 3)
+					harfbuzz.hb_font_set_scale(font, 1000, 1000)
+					for direction, expected in ((4, 350), (6, -700)):
+						if mode == "caret-fallback" and face_index == 1:
+							expected = 350
+						count = ct.c_uint(1)
+						value = ct.c_int()
+						harfbuzz.hb_ot_layout_get_ligature_carets(font, direction, 1, 0, ct.byref(count), ct.byref(value))
+						assert count.value == 1 and value.value == expected, (direction, count.value, value.value)
+				finally:
+					harfbuzz.hb_font_destroy(font)
+	finally:
+		for face in faces:
+			freetype.FT_Done_Face(face)
+		freetype.FT_Done_FreeType(handle)
+
+
+if sys.argv[1] == "prepare":
+	prepare(sys.argv[2])
+elif sys.argv[1] == "extract":
+	font = TTFont(sys.argv[2], fontNumber=0)
+	assert font["maxp"].numGlyphs == 65535
+	assert font["name"].getDebugName(6) == "NotoSansCJKjp-Regular"
+	font.save(sys.argv[3])
+else:
+	readers(sys.argv[2], sys.argv[3], sys.argv[1])

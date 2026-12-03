@@ -123,7 +123,12 @@ func (font *Font) SetInfo(info Info) error {
 	binary.BigEndian.PutUint16(os2[4:], info.Weight)
 	binary.BigEndian.PutUint16(os2[6:], info.Width)
 
-	selection := binary.BigEndian.Uint16(os2[62:]) &^ 0x261
+	selection := binary.BigEndian.Uint16(os2[62:]) &^ 0x60
+
+	if info.Style != previous.Style {
+		selection &^= 0x201
+	}
+
 	style := binary.BigEndian.Uint16(result.tables["head"][44:]) &^ 3
 
 	if info.Weight >= 700 {

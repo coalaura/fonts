@@ -438,6 +438,30 @@ func (font *Font) installTrueType(outlines []variableOutline, axes int, toleranc
 		}
 	}
 
+	var origins []int16
+
+	vorg := font.tables["VORG"]
+	if len(vertical) > 0 && len(vorg) > 0 {
+		if len(vorg) < 8 || int(binary.BigEndian.Uint16(vorg[6:])) > (len(vorg)-8)/4 {
+			return fmt.Errorf("%w: VORG", ErrInvalid)
+		}
+
+		origins = make([]int16, len(outlines))
+
+		for index := range origins {
+			origins[index] = int16(binary.BigEndian.Uint16(vorg[4:]))
+		}
+
+		for record := range int(binary.BigEndian.Uint16(vorg[6:])) {
+			glyph := int(binary.BigEndian.Uint16(vorg[8+record*4:]))
+			if glyph >= len(origins) {
+				return fmt.Errorf("%w: VORG glyph", ErrInvalid)
+			}
+
+			origins[glyph] = int16(binary.BigEndian.Uint16(vorg[10+record*4:]))
+		}
+	}
+
 	glyf := make([]byte, 0, len(outlines)*100)
 	loca := make([]byte, (len(outlines)+1)*4)
 	variationBlocks := make([][]byte, len(outlines))
@@ -496,21 +520,8 @@ func (font *Font) installTrueType(outlines []variableOutline, axes int, toleranc
 		if len(vertical) > 0 {
 			origin := math.Ceil(outline.outline.Bounds().MaxY) + float64(vertical[index].Bearing)
 
-			vorg := font.tables["VORG"]
-			if len(vorg) > 0 {
-				if len(vorg) < 8 || int(binary.BigEndian.Uint16(vorg[6:])) > (len(vorg)-8)/4 {
-					return fmt.Errorf("%w: VORG", ErrInvalid)
-				}
-
-				origin = float64(int16(binary.BigEndian.Uint16(vorg[4:])))
-
-				for record := range int(binary.BigEndian.Uint16(vorg[6:])) {
-					if int(binary.BigEndian.Uint16(vorg[8+record*4:])) == index {
-						origin = float64(int16(binary.BigEndian.Uint16(vorg[10+record*4:])))
-
-						break
-					}
-				}
+			if origins != nil {
+				origin = float64(origins[index])
 			}
 
 			bearing := origin - float64(glyph.Bounds.YMax)

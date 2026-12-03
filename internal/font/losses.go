@@ -92,8 +92,8 @@ func (font *Font) recordLosses(result *Font, report *ConversionReport) {
 
 	if len(originalGDEF) >= 10 {
 		offset := int(binary.BigEndian.Uint16(originalGDEF[8:]))
-		if offset != 0 && caretPointsRemoved(originalGDEF, offset) {
-			report.Losses = append(report.Losses, "GDEF point-index caret positions replaced by unhinted coordinates")
+		if offset != 0 && caretPointsRemoved(originalGDEF, convertedGDEF, offset) {
+			report.Losses = append(report.Losses, "GDEF directional caret loss: point-index positions replaced by a single unhinted coordinate; horizontal and vertical positions cannot both be preserved")
 		}
 	}
 
@@ -119,17 +119,21 @@ func (font *Font) recordLosses(result *Font, report *ConversionReport) {
 	}
 }
 
-func caretPointsRemoved(data []byte, offset int) bool {
+func caretPointsRemoved(data, output []byte, offset int) bool {
 	// repairCarets has already validated this structure before loss reporting.
 	count := int(binary.BigEndian.Uint16(data[offset+2:]))
+	outputOffset := int(binary.BigEndian.Uint16(output[8:]))
 
 	for index := range count {
 		glyph := offset + int(binary.BigEndian.Uint16(data[offset+4+index*2:]))
+		outputGlyph := outputOffset + int(binary.BigEndian.Uint16(output[outputOffset+4+index*2:]))
 		carets := int(binary.BigEndian.Uint16(data[glyph:]))
 
 		for caret := range carets {
 			position := glyph + int(binary.BigEndian.Uint16(data[glyph+2+caret*2:]))
-			if binary.BigEndian.Uint16(data[position:]) == 2 {
+			outputPosition := outputGlyph + int(binary.BigEndian.Uint16(output[outputGlyph+2+caret*2:]))
+
+			if binary.BigEndian.Uint16(data[position:]) == 2 && binary.BigEndian.Uint16(output[outputPosition:]) != 2 {
 				return true
 			}
 		}
