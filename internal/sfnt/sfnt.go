@@ -1,0 +1,293 @@
+// Package sfnt implements the common OpenType table container.
+package sfnt
+
+import (
+	"encoding/binary"
+	"fmt"
+	"math/bits"
+	"sort"
+
+	"github.com/coalaura/fonts/internal/font"
+)
+
+type span struct {
+	start uint32
+	end   uint32
+}
+
+func Decode(data []byte) (*font.Font, error) {
+	if len(data) >= 4 && string(data[:4]) == "ttcf" {
+		return nil, font.ErrCollection
+	}
+
+	return decodeAt(data, 0)
+}
+
+func DecodeCollection(data []byte) (*font.Collection, error) {
+	if len(data) < 12 || len(data) > font.MaxSize || string(data[:4]) != "ttcf" {
+		return nil, fmt.Errorf("%w: collection header", font.ErrInvalid)
+	}
+
+	version := binary.BigEndian.Uint32(data[4:])
+	count := int(binary.BigEndian.Uint32(data[8:]))
+
+	if (version != 0x10000 && version != 0x20000) || count == 0 || count > 4096 || count > (len(data)-12)/4 {
+		return nil, fmt.Errorf("%w: collection directory", font.ErrInvalid)
+	}
+
+	if version == 0x20000 && len(data) < 24+count*4 {
+		return nil, fmt.Errorf("%w: collection signature fields", font.ErrInvalid)
+	}
+
+	collection := &font.Collection{Fonts: make([]*font.Font, count)}
+	total := 0
+
+	for index := range collection.Fonts {
+		offset := int(binary.BigEndian.Uint32(data[12+index*4:]))
+
+		decoded, err := decodeAt(data, offset)
+		if err != nil {
+			return nil, fmt.Errorf("face %d: %w", index, err)
+		}
+
+		total += decoded.DataSize()
+
+		if total > font.MaxSize {
+			return nil, font.ErrLimit
+		}
+
+		collection.Fonts[index] = decoded
+	}
+
+	return collection, nil
+}
+
+func Encode(value *font.Font) ([]byte, error) {
+	if value == nil {
+		return nil, fmt.Errorf("%w: nil font", font.ErrInvalid)
+	}
+
+	err := value.Validate()
+	if err != nil {
+		return nil, err
+	}
+
+	tags := value.Tags()
+	// An SFNT rebuild invalidates a digital signature, even without user edits.
+	tags = withoutSignature(tags)
+	if len(tags) > 4095 {
+		return nil, font.ErrLimit
+	}
+
+	tables := make([][]byte, len(tags))
+	size := 12 + len(tags)*16
+
+	for index, tag := range tags {
+		tables[index], _ = value.Table(tag)
+
+		size += align4(len(tables[index]))
+		if size > font.MaxSize {
+			return nil, font.ErrLimit
+		}
+	}
+
+	result := make([]byte, size)
+	binary.BigEndian.PutUint32(result, uint32(value.Flavor()))
+	putDirectoryHeader(result, len(tags))
+
+	offset := 12 + len(tags)*16
+	headOffset := 0
+
+	for index, tag := range tags {
+		table := tables[index]
+
+		if tag == "head" {
+			clear(table[8:12])
+			headOffset = offset
+		}
+
+		record := result[12+index*16:]
+		copy(record, tag)
+		binary.BigEndian.PutUint32(record[4:], Checksum(table))
+		binary.BigEndian.PutUint32(record[8:], uint32(offset))
+		binary.BigEndian.PutUint32(record[12:], uint32(len(table)))
+
+		copy(result[offset:], table)
+		offset += align4(len(table))
+	}
+
+	binary.BigEndian.PutUint32(result[headOffset+8:], 0xb1b0afba-Checksum(result))
+
+	return result, nil
+}
+
+func EncodeCollection(collection *font.Collection) ([]byte, error) {
+	if collection == nil || len(collection.Fonts) == 0 || len(collection.Fonts) > 4096 {
+		return nil, fmt.Errorf("%w: collection count", font.ErrInvalid)
+	}
+
+	encoded := make([][]byte, len(collection.Fonts))
+	size := 12 + 4*len(encoded)
+
+	for index, value := range collection.Fonts {
+		data, err := Encode(value)
+		if err != nil {
+			return nil, fmt.Errorf("face %d: %w", index, err)
+		}
+
+		encoded[index] = data
+
+		size += len(data)
+		if size > font.MaxSize {
+			return nil, font.ErrLimit
+		}
+	}
+
+	result := make([]byte, size)
+	copy(result, "ttcf")
+	binary.BigEndian.PutUint32(result[4:], 0x10000)
+	binary.BigEndian.PutUint32(result[8:], uint32(len(encoded)))
+
+	offset := 12 + 4*len(encoded)
+
+	for index, data := range encoded {
+		binary.BigEndian.PutUint32(result[12+index*4:], uint32(offset))
+		count := int(binary.BigEndian.Uint16(data[4:]))
+
+		for table := range count {
+			record := data[12+table*16:]
+			local := int(binary.BigEndian.Uint32(record[8:]))
+
+			if string(record[:4]) == "head" {
+				clear(data[local+8 : local+12])
+			}
+
+			binary.BigEndian.PutUint32(record[8:], uint32(offset+local))
+		}
+
+		copy(result[offset:], data)
+		offset += len(data)
+	}
+
+	return result, nil
+}
+
+func Checksum(data []byte) uint32 {
+	var sum uint32
+
+	for len(data) >= 4 {
+		sum += binary.BigEndian.Uint32(data)
+		data = data[4:]
+	}
+
+	for index, value := range data {
+		sum += uint32(value) << (24 - 8*index)
+	}
+
+	return sum
+}
+
+func decodeAt(data []byte, offset int) (*font.Font, error) {
+	if len(data) > font.MaxSize {
+		return nil, font.ErrLimit
+	}
+
+	if offset < 0 || offset > len(data)-12 {
+		return nil, fmt.Errorf("%w: SFNT header", font.ErrInvalid)
+	}
+
+	header := data[offset:]
+
+	flavor := font.Flavor(binary.BigEndian.Uint32(header))
+	if flavor == 0x74727565 {
+		flavor = font.TrueType
+	}
+
+	if flavor != font.TrueType && flavor != font.CFF {
+		return nil, fmt.Errorf("%w: SFNT flavor %08x", font.ErrUnsupported, flavor)
+	}
+
+	count := int(binary.BigEndian.Uint16(header[4:]))
+	if count == 0 || count > 4095 || count > (len(header)-12)/16 {
+		return nil, fmt.Errorf("%w: SFNT directory", font.ErrInvalid)
+	}
+
+	tables := make(map[font.Tag][]byte, count)
+	spans := make([]span, 0, count)
+	total := 0
+
+	for index := range count {
+		record := header[12+index*16:]
+		tag := font.Tag(record[:4])
+
+		start := uint64(binary.BigEndian.Uint32(record[8:]))
+		length := uint64(binary.BigEndian.Uint32(record[12:]))
+
+		if start+length > uint64(len(data)) || start%4 != 0 {
+			return nil, fmt.Errorf("%w: %s table bounds", font.ErrInvalid, tag)
+		}
+
+		if _, exists := tables[tag]; exists {
+			return nil, fmt.Errorf("%w: duplicate %s table", font.ErrInvalid, tag)
+		}
+
+		if length > 0 && start < uint64(offset+12+count*16) && start+length > uint64(offset) {
+			return nil, fmt.Errorf("%w: table overlaps directory", font.ErrInvalid)
+		}
+
+		tables[tag] = data[start : start+length]
+
+		total += int(length)
+		if total > font.MaxSize {
+			return nil, font.ErrLimit
+		}
+
+		if length > 0 {
+			spans = append(spans, span{start: uint32(start), end: uint32(start + length)})
+		}
+	}
+
+	sort.Slice(spans, func(left, right int) bool {
+		return spans[left].start < spans[right].start
+	})
+
+	for index := 1; index < len(spans); index++ {
+		if spans[index].start < spans[index-1].end {
+			return nil, fmt.Errorf("%w: overlapping tables", font.ErrInvalid)
+		}
+	}
+
+	result := font.FromTables(flavor, tables)
+
+	err := result.Validate()
+	if err != nil {
+		return nil, err
+	}
+
+	return result, nil
+}
+
+func putDirectoryHeader(data []byte, count int) {
+	power := bits.Len(uint(count)) - 1
+
+	binary.BigEndian.PutUint16(data[4:], uint16(count))
+	binary.BigEndian.PutUint16(data[6:], uint16(16<<power))
+	binary.BigEndian.PutUint16(data[8:], uint16(power))
+	binary.BigEndian.PutUint16(data[10:], uint16(count*16-(16<<power)))
+}
+
+func withoutSignature(tags []font.Tag) []font.Tag {
+	result := tags[:0]
+
+	for _, tag := range tags {
+		if tag != "DSIG" {
+			result = append(result, tag)
+		}
+	}
+
+	return result
+}
+
+func align4(value int) int {
+	return (value + 3) &^ 3
+}

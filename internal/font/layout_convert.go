@@ -1,0 +1,410 @@
+package font
+
+import (
+	"encoding/binary"
+	"fmt"
+)
+
+func (font *Font) repairPointReferences(result *Font) error {
+	if font.HasTable("BASE") {
+		err := repairBaselines(result.tables["BASE"], font.IsVariable())
+		if err != nil {
+			return err
+		}
+	}
+
+	pointTables := []Tag{"ankr", "kerx", "lcar", "opbd", "bsln"}
+
+	for _, tag := range pointTables {
+		if font.HasTable(tag) {
+			return fmt.Errorf("%w: cross-outline conversion with %s", ErrUnsupported, tag)
+		}
+	}
+
+	data := result.tables["GDEF"]
+	if len(data) > 0 {
+		if len(data) < 12 {
+			return fmt.Errorf("%w: GDEF header", ErrInvalid)
+		}
+		// Attachment points are a client hint, not a shaping rule. Their point
+		// indices do not survive a change of outline topology.
+		binary.BigEndian.PutUint16(data[6:], 0)
+
+		offset := int(binary.BigEndian.Uint16(data[8:]))
+		if offset != 0 {
+			err := font.repairCarets(data, offset)
+			if err != nil {
+				return err
+			}
+		}
+	}
+
+	layout, err := result.Layout("GPOS")
+	if err != nil {
+		return err
+	}
+
+	data = result.tables["GPOS"]
+
+	for _, lookup := range layout.Lookups {
+		for _, subtable := range lookup.SubtableOffsets {
+			err = repairAnchors(data, int(subtable), lookup.Type, font.IsVariable())
+			if err != nil {
+				return err
+			}
+		}
+	}
+
+	return nil
+}
+
+func (font *Font) repairCarets(data []byte, offset int) error {
+	if offset > len(data)-4 {
+		return fmt.Errorf("%w: GDEF ligature caret list", ErrInvalid)
+	}
+
+	glyphs, err := coverageGlyphs(data, offset+int(binary.BigEndian.Uint16(data[offset:])))
+	if err != nil {
+		return err
+	}
+
+	count := int(binary.BigEndian.Uint16(data[offset+2:]))
+	if count != len(glyphs) || count > (len(data)-offset-4)/2 {
+		return fmt.Errorf("%w: GDEF ligature count", ErrInvalid)
+	}
+
+	for index, glyphID := range glyphs {
+		position := offset + int(binary.BigEndian.Uint16(data[offset+4+index*2:]))
+
+		caretCount, countErr := listCount(data, position, 2)
+		if countErr != nil {
+			return countErr
+		}
+
+		for caret := range caretCount {
+			caretOffset := position + int(binary.BigEndian.Uint16(data[position+2+caret*2:]))
+			if caretOffset > len(data)-4 {
+				return fmt.Errorf("%w: GDEF caret offset", ErrInvalid)
+			}
+
+			if binary.BigEndian.Uint16(data[caretOffset:]) != 2 {
+				continue
+			}
+
+			if font.IsVariable() || font.flavor != TrueType {
+				return fmt.Errorf("%w: variable or CFF point-based ligature caret", ErrUnsupported)
+			}
+
+			glyph, glyphErr := font.expandGlyph(glyphID, nil, nil, 0)
+			if glyphErr != nil {
+				return glyphErr
+			}
+
+			point := int(binary.BigEndian.Uint16(data[caretOffset+2:]))
+			if point >= len(glyph.points) {
+				return fmt.Errorf("%w: GDEF caret point index", ErrInvalid)
+			}
+
+			binary.BigEndian.PutUint16(data[caretOffset:], 1)
+			binary.BigEndian.PutUint16(data[caretOffset+2:], uint16(int16(glyph.points[point].X)))
+		}
+	}
+
+	return nil
+}
+
+func coverageGlyphs(data []byte, offset int) ([]uint16, error) {
+	if offset < 0 || offset > len(data)-4 {
+		return nil, fmt.Errorf("%w: coverage offset", ErrInvalid)
+	}
+
+	format := binary.BigEndian.Uint16(data[offset:])
+	count := int(binary.BigEndian.Uint16(data[offset+2:]))
+
+	if format == 1 {
+		if count > (len(data)-offset-4)/2 {
+			return nil, fmt.Errorf("%w: coverage glyphs", ErrInvalid)
+		}
+
+		result := make([]uint16, count)
+
+		for index := range result {
+			result[index] = binary.BigEndian.Uint16(data[offset+4+index*2:])
+		}
+
+		return result, nil
+	}
+
+	if format != 2 || count > (len(data)-offset-4)/6 {
+		return nil, fmt.Errorf("%w: coverage ranges", ErrInvalid)
+	}
+
+	result := make([]uint16, 0, count)
+
+	for index := range count {
+		record := data[offset+4+index*6:]
+
+		first := int(binary.BigEndian.Uint16(record))
+		last := int(binary.BigEndian.Uint16(record[2:]))
+		start := int(binary.BigEndian.Uint16(record[4:]))
+
+		if last < first || start != len(result) || len(result)+last-first+1 > 65536 {
+			return nil, fmt.Errorf("%w: coverage range order", ErrInvalid)
+		}
+
+		for glyph := first; glyph <= last; glyph++ {
+			result = append(result, uint16(glyph))
+		}
+	}
+
+	return result, nil
+}
+
+func repairAnchors(data []byte, offset int, lookupType uint16, variable bool) error {
+	if offset < 0 || offset > len(data)-2 {
+		return fmt.Errorf("%w: GPOS subtable offset", ErrInvalid)
+	}
+
+	if lookupType == 9 {
+		if offset > len(data)-8 || binary.BigEndian.Uint16(data[offset:]) != 1 {
+			return fmt.Errorf("%w: GPOS extension", ErrInvalid)
+		}
+
+		innerType := binary.BigEndian.Uint16(data[offset+2:])
+		if innerType == 9 {
+			return fmt.Errorf("%w: recursive GPOS extension", ErrInvalid)
+		}
+
+		return repairAnchors(data, offset+int(binary.BigEndian.Uint32(data[offset+4:])), innerType, variable)
+	}
+
+	if lookupType < 3 || lookupType > 6 {
+		return nil
+	}
+
+	if binary.BigEndian.Uint16(data[offset:]) != 1 {
+		return fmt.Errorf("%w: GPOS anchor subtable format", ErrInvalid)
+	}
+
+	if lookupType == 3 {
+		if offset > len(data)-6 {
+			return fmt.Errorf("%w: GPOS cursive header", ErrInvalid)
+		}
+
+		count := int(binary.BigEndian.Uint16(data[offset+4:]))
+		if count > (len(data)-offset-6)/4 {
+			return fmt.Errorf("%w: GPOS cursive records", ErrInvalid)
+		}
+
+		for index := range count * 2 {
+			err := repairAnchor(data, offset, offset+6+index*2, variable)
+			if err != nil {
+				return err
+			}
+		}
+
+		return nil
+	}
+
+	if offset > len(data)-12 {
+		return fmt.Errorf("%w: GPOS mark header", ErrInvalid)
+	}
+
+	classes := int(binary.BigEndian.Uint16(data[offset+6:]))
+	marks := offset + int(binary.BigEndian.Uint16(data[offset+8:]))
+
+	markCount, err := listCount(data, marks, 4)
+	if err != nil {
+		return err
+	}
+
+	for mark := range markCount {
+		err = repairAnchor(data, marks, marks+4+mark*4, variable)
+		if err != nil {
+			return err
+		}
+	}
+
+	bases := offset + int(binary.BigEndian.Uint16(data[offset+10:]))
+
+	if lookupType == 5 {
+		ligatures, countErr := listCount(data, bases, 2)
+		if countErr != nil {
+			return countErr
+		}
+
+		for ligature := range ligatures {
+			attachment := bases + int(binary.BigEndian.Uint16(data[bases+2+ligature*2:]))
+
+			err = repairAnchorArray(data, attachment, classes, variable)
+			if err != nil {
+				return err
+			}
+		}
+
+		return nil
+	}
+
+	return repairAnchorArray(data, bases, classes, variable)
+}
+
+func repairAnchorArray(data []byte, offset, classes int, variable bool) error {
+	if classes < 1 {
+		return fmt.Errorf("%w: GPOS mark class count", ErrInvalid)
+	}
+
+	count, err := listCount(data, offset, classes*2)
+	if err != nil {
+		return err
+	}
+
+	for index := range count * classes {
+		err = repairAnchor(data, offset, offset+2+index*2, variable)
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func repairAnchor(data []byte, base, field int, variable bool) error {
+	anchorOffset := int(binary.BigEndian.Uint16(data[field:]))
+	if anchorOffset == 0 {
+		return nil
+	}
+
+	position := base + anchorOffset
+	if position > len(data)-6 {
+		return fmt.Errorf("%w: GPOS anchor offset", ErrInvalid)
+	}
+
+	if binary.BigEndian.Uint16(data[position:]) == 2 {
+		if variable {
+			return fmt.Errorf("%w: variable point-based GPOS anchor", ErrUnsupported)
+		}
+
+		binary.BigEndian.PutUint16(data[position:], 1)
+	}
+
+	return nil
+}
+
+func repairBaselines(data []byte, variable bool) error {
+	if len(data) < 8 || binary.BigEndian.Uint16(data) != 1 {
+		return fmt.Errorf("%w: BASE header", ErrInvalid)
+	}
+
+	for axisIndex := range 2 {
+		axis := int(binary.BigEndian.Uint16(data[4+axisIndex*2:]))
+		if axis == 0 {
+			continue
+		}
+
+		if axis > len(data)-4 {
+			return fmt.Errorf("%w: BASE axis", ErrInvalid)
+		}
+
+		list := axis + int(binary.BigEndian.Uint16(data[axis+2:]))
+
+		count, err := listCount(data, list, 6)
+		if err != nil {
+			return err
+		}
+
+		for scriptIndex := range count {
+			script := list + int(binary.BigEndian.Uint16(data[list+6+scriptIndex*6:]))
+			if script > len(data)-6 {
+				return fmt.Errorf("%w: BASE script", ErrInvalid)
+			}
+
+			valuesOffset := int(binary.BigEndian.Uint16(data[script:]))
+			if valuesOffset != 0 {
+				values := script + valuesOffset
+
+				valueCount, countErr := listCount(data, values+2, 2)
+				if countErr != nil {
+					return countErr
+				}
+
+				for value := range valueCount {
+					err = repairBaseCoordinate(data, values, values+4+value*2, variable)
+					if err != nil {
+						return err
+					}
+				}
+			}
+
+			defaultMinMax := int(binary.BigEndian.Uint16(data[script+2:]))
+			if defaultMinMax != 0 {
+				err = repairMinMax(data, script+defaultMinMax, variable)
+				if err != nil {
+					return err
+				}
+			}
+
+			languages, countErr := listCount(data, script+4, 6)
+			if countErr != nil {
+				return countErr
+			}
+
+			for language := range languages {
+				position := script + int(binary.BigEndian.Uint16(data[script+10+language*6:]))
+
+				err = repairMinMax(data, position, variable)
+				if err != nil {
+					return err
+				}
+			}
+		}
+	}
+
+	return nil
+}
+
+func repairMinMax(data []byte, offset int, variable bool) error {
+	count, err := listCount(data, offset+4, 8)
+	if err != nil {
+		return err
+	}
+
+	for index := range 2 {
+		err = repairBaseCoordinate(data, offset, offset+index*2, variable)
+		if err != nil {
+			return err
+		}
+	}
+
+	for index := range count {
+		for field := range 2 {
+			err = repairBaseCoordinate(data, offset, offset+10+index*8+field*2, variable)
+			if err != nil {
+				return err
+			}
+		}
+	}
+
+	return nil
+}
+
+func repairBaseCoordinate(data []byte, base, field int, variable bool) error {
+	coordinateOffset := int(binary.BigEndian.Uint16(data[field:]))
+	if coordinateOffset == 0 {
+		return nil
+	}
+
+	position := base + coordinateOffset
+	if position > len(data)-4 {
+		return fmt.Errorf("%w: BASE coordinate", ErrInvalid)
+	}
+
+	if binary.BigEndian.Uint16(data[position:]) == 2 {
+		if variable {
+			return fmt.Errorf("%w: variable point-based BASE coordinate", ErrUnsupported)
+		}
+
+		binary.BigEndian.PutUint16(data[position:], 1)
+	}
+
+	return nil
+}

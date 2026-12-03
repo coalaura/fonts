@@ -1,0 +1,656 @@
+package font
+
+import (
+	"encoding/binary"
+	"fmt"
+	"math"
+)
+
+type ConvertOptions struct {
+	// Tolerance is the maximum cubic-to-quadratic approximation error in font
+	// units, before integer quantization. Zero selects 0.25 font units.
+	Tolerance float64
+}
+
+type ConversionReport struct {
+	OutlineApproximation   float64
+	CoordinateQuantization float64
+	DroppedTables          []Tag
+	HintsRemoved           bool
+	GlyphNamesRegenerated  bool
+}
+
+type quadraticOutline struct {
+	points    []Vector
+	onCurve   []bool
+	endPoints []uint16
+	deltas    [][]Vector
+}
+
+// Convert preserves glyph IDs, layout and variation axes while changing the
+// outline representation. Same-flavor conversion is a deep copy. Cross-flavor
+// conversion removes native hints and reports geometric approximation and
+// quantization separately. It never silently freezes a variable font.
+func (font *Font) Convert(flavor Flavor, options ConvertOptions) (*Font, *ConversionReport, error) {
+	if flavor != TrueType && flavor != CFF {
+		return nil, nil, fmt.Errorf("%w: target flavor", ErrUnsupported)
+	}
+
+	if flavor == font.flavor {
+		return font.Clone(), &ConversionReport{}, nil
+	}
+
+	err := font.Validate()
+	if err != nil {
+		return nil, nil, err
+	}
+
+	tolerance := options.Tolerance
+	if tolerance == 0 {
+		tolerance = 0.25
+	}
+
+	if tolerance <= 0 || math.IsNaN(tolerance) || math.IsInf(tolerance, 0) {
+		return nil, nil, fmt.Errorf("%w: conversion tolerance", ErrInvalid)
+	}
+
+	if font.HasTable("VARC") {
+		return nil, nil, fmt.Errorf("%w: VARC outline conversion", ErrUnsupported)
+	}
+
+	if font.IsVariable() && font.HasTable("vmtx") {
+		return nil, nil, fmt.Errorf("%w: cross-outline variable vertical origins", ErrUnsupported)
+	}
+
+	if font.flavor == TrueType && font.IsVariable() && !font.HasTable("HVAR") {
+		return nil, nil, fmt.Errorf("%w: variable TrueType conversion currently requires HVAR", ErrUnsupported)
+	}
+
+	variations, err := font.Variations()
+	if err != nil {
+		return nil, nil, err
+	}
+
+	var (
+		cff     *cffFont
+		regions []Region
+	)
+
+	if font.flavor == CFF {
+		cff, err = font.cff()
+		if err != nil {
+			return nil, nil, err
+		}
+
+		if cff.store != nil {
+			regions = cff.store.regions
+		}
+	} else {
+		regions, err = font.gvarRegions()
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+
+	for _, region := range regions {
+		if len(region) != len(variations.Axes) {
+			return nil, nil, fmt.Errorf("%w: outline variation axis count", ErrInvalid)
+		}
+	}
+
+	outlines := make([]variableOutline, font.GlyphCount())
+
+	for index := range outlines {
+		outline, outlineErr := font.variableOutline(uint16(index), cff, regions)
+		if outlineErr != nil {
+			return nil, nil, fmt.Errorf("glyph %d: %w", index, outlineErr)
+		}
+
+		outlines[index] = *outline
+	}
+
+	result := font.Clone()
+	report := &ConversionReport{HintsRemoved: true}
+	result.flavor = flavor
+	maximumRegions := 0
+
+	for _, outline := range outlines {
+		maximumRegions = max(maximumRegions, len(outline.variations))
+	}
+
+	if flavor == CFF {
+		if font.HasTable("vmtx") {
+			result.tables["VORG"], err = font.verticalOrigins()
+			if err != nil {
+				return nil, nil, err
+			}
+		}
+
+		err = result.installCFF(outlines, len(variations.Axes))
+
+		report.CoordinateQuantization = math.Sqrt(0.5) * float64(maximumRegions+1) / 65536
+		report.GlyphNamesRegenerated = !font.IsVariable()
+	} else {
+		err = result.installTrueType(outlines, len(variations.Axes), tolerance)
+
+		report.OutlineApproximation = tolerance
+		// Each independently rounded base or delta point contributes at most
+		// sqrt(0.5) font units. Region scalars are in [0, 1].
+		report.CoordinateQuantization = math.Sqrt(0.5) * float64(maximumRegions+1)
+	}
+
+	if err != nil {
+		return nil, nil, err
+	}
+
+	drop := []Tag{"DSIG", "fpgm", "prep", "cvt ", "cvar", "gasp", "LTSH", "hdmx", "VDMX"}
+
+	if flavor == CFF {
+		drop = append(drop, "glyf", "loca", "gvar")
+	} else {
+		drop = append(drop, "CFF ", "CFF2", "VORG")
+	}
+
+	for _, tag := range drop {
+		if result.HasTable(tag) {
+			report.DroppedTables = append(report.DroppedTables, tag)
+			delete(result.tables, tag)
+		}
+	}
+
+	post := result.tables["post"]
+	if len(post) >= 32 {
+		result.tables["post"] = append([]byte(nil), post[:32]...)
+		binary.BigEndian.PutUint32(result.tables["post"], 0x30000)
+	}
+
+	err = font.repairPointReferences(result)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	err = result.Validate()
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return result, report, nil
+}
+
+func (font *Font) gvarRegions() ([]Region, error) {
+	regions := make([]Region, 0, 16)
+
+	metrics, err := font.Metrics(false)
+	if err != nil {
+		return nil, err
+	}
+
+	for glyphID := range font.GlyphCount() {
+		glyph, err := font.TrueTypeGlyph(uint16(glyphID))
+		if err != nil {
+			return nil, err
+		}
+
+		count := len(glyph.Points)
+
+		if len(glyph.Components) > 0 {
+			count = len(glyph.Components)
+		}
+
+		if count > 0 && glyph.Bounds.XMin != metrics[glyphID].Bearing {
+			return nil, fmt.Errorf("%w: cross-outline nonzero TrueType horizontal origin", ErrUnsupported)
+		}
+
+		tuples, err := font.glyphTuples(uint16(glyphID), count+4)
+		if err != nil {
+			return nil, err
+		}
+
+		for _, tuple := range tuples {
+			for index, delta := range tuple.deltas {
+				point := index
+
+				if tuple.points != nil {
+					point = tuple.points[index]
+				}
+
+				if point == count && delta.X != 0 {
+					return nil, fmt.Errorf("%w: cross-outline variable TrueType horizontal origin", ErrUnsupported)
+				}
+			}
+
+			regions = appendRegion(regions, tuple.region)
+		}
+
+		if len(regions) > 4095 {
+			return nil, ErrLimit
+		}
+	}
+
+	return regions, nil
+}
+
+func (font *Font) verticalOrigins() ([]byte, error) {
+	metrics, err := font.Metrics(true)
+	if err != nil {
+		return nil, err
+	}
+
+	data := make([]byte, 8, 8+len(metrics)*4)
+	binary.BigEndian.PutUint16(data, 1)
+	binary.BigEndian.PutUint16(data[6:], uint16(len(metrics)))
+
+	for index, metric := range metrics {
+		glyph, glyphErr := font.TrueTypeGlyph(uint16(index))
+		if glyphErr != nil {
+			return nil, glyphErr
+		}
+
+		origin := int(glyph.Bounds.YMax) + int(metric.Bearing)
+		if origin < -32768 || origin > 32767 {
+			return nil, fmt.Errorf("%w: vertical origin range", ErrUnsupported)
+		}
+
+		data = binary.BigEndian.AppendUint16(data, uint16(index))
+		data = binary.BigEndian.AppendUint16(data, uint16(int16(origin)))
+	}
+
+	return data, nil
+}
+
+func (font *Font) variableOutline(glyph uint16, cff *cffFont, regions []Region) (*variableOutline, error) {
+	weights := make([]float64, len(regions))
+
+	var (
+		base *Outline
+		err  error
+	)
+
+	if cff != nil {
+		base, err = cff.outline(glyph, weights, 0)
+	} else {
+		var expanded *expandedGlyph
+
+		expanded, err = font.expandGlyph(glyph, nil, nil, 0)
+		if err == nil {
+			base = expanded.outline()
+		}
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	result := &variableOutline{outline: *base, variations: make([]outlineVariation, 0, len(regions))}
+
+	for index, region := range regions {
+		var varied *Outline
+
+		if cff != nil {
+			weights[index] = 1
+			varied, err = cff.outline(glyph, weights, 0)
+			weights[index] = 0
+		} else {
+			var expanded *expandedGlyph
+
+			expanded, err = font.expandGlyph(glyph, nil, region, 0)
+			if err == nil {
+				varied = expanded.outline()
+			}
+		}
+
+		if err != nil {
+			return nil, err
+		}
+
+		if len(varied.Segments) != len(base.Segments) {
+			return nil, fmt.Errorf("%w: variable outline topology", ErrUnsupported)
+		}
+
+		nonzero := false
+
+		for segmentIndex := range varied.Segments {
+			segment := &varied.Segments[segmentIndex]
+			original := &base.Segments[segmentIndex]
+
+			if segment.Op != original.Op {
+				return nil, fmt.Errorf("%w: variable outline topology", ErrUnsupported)
+			}
+
+			for point := range segment.Points {
+				segment.Points[point] = subtractVector(segment.Points[point], original.Points[point])
+				nonzero = nonzero || math.Abs(segment.Points[point].X) > 1e-8 || math.Abs(segment.Points[point].Y) > 1e-8
+			}
+		}
+
+		if nonzero {
+			result.variations = append(result.variations, outlineVariation{region: region, deltas: varied.Segments})
+		}
+	}
+
+	return result, nil
+}
+
+func (font *Font) installTrueType(outlines []variableOutline, axes int, tolerance float64) error {
+	metrics, err := font.Metrics(false)
+	if err != nil {
+		return err
+	}
+
+	var vertical []Metric
+
+	if font.HasTable("vmtx") {
+		vertical, err = font.Metrics(true)
+		if err != nil {
+			return err
+		}
+	}
+
+	glyf := make([]byte, 0, len(outlines)*100)
+	loca := make([]byte, (len(outlines)+1)*4)
+	variationBlocks := make([][]byte, len(outlines))
+
+	var (
+		maxPoints    int
+		maxContours  int
+		globalBounds Bounds
+		initialized  bool
+	)
+
+	for index, outline := range outlines {
+		converted, err := quadratize(outline, tolerance)
+		if err != nil {
+			return fmt.Errorf("glyph %d: %w", index, err)
+		}
+
+		glyph := &TrueTypeGlyph{EndPoints: converted.endPoints, Points: make([]Point, len(converted.points))}
+
+		for pointIndex, point := range converted.points {
+			x := math.Round(point.X)
+			y := math.Round(point.Y)
+
+			if x < -32768 || x > 32767 || y < -32768 || y > 32767 {
+				return fmt.Errorf("%w: TrueType coordinate range", ErrUnsupported)
+			}
+
+			glyph.Points[pointIndex] = Point{X: int16(x), Y: int16(y), OnCurve: converted.onCurve[pointIndex]}
+
+			if pointIndex == 0 {
+				glyph.Bounds = Bounds{XMin: int16(x), YMin: int16(y), XMax: int16(x), YMax: int16(y)}
+			} else {
+				glyph.Bounds.XMin = min(glyph.Bounds.XMin, int16(x))
+				glyph.Bounds.YMin = min(glyph.Bounds.YMin, int16(y))
+				glyph.Bounds.XMax = max(glyph.Bounds.XMax, int16(x))
+				glyph.Bounds.YMax = max(glyph.Bounds.YMax, int16(y))
+			}
+		}
+
+		if len(glyph.Points) > 0 {
+			if !initialized {
+				globalBounds = glyph.Bounds
+				initialized = true
+			} else {
+				globalBounds.XMin = min(globalBounds.XMin, glyph.Bounds.XMin)
+				globalBounds.YMin = min(globalBounds.YMin, glyph.Bounds.YMin)
+				globalBounds.XMax = max(globalBounds.XMax, glyph.Bounds.XMax)
+				globalBounds.YMax = max(globalBounds.YMax, glyph.Bounds.YMax)
+			}
+		}
+		// CFF outlines are relative to the glyph origin. A glyf glyph's left
+		// phantom point is xMin - lsb, so keep that origin at zero even when
+		// approximation changes the bounding box.
+		metrics[index].Bearing = glyph.Bounds.XMin
+
+		if len(vertical) > 0 {
+			origin := math.Ceil(outline.outline.Bounds().MaxY) + float64(vertical[index].Bearing)
+
+			vorg := font.tables["VORG"]
+			if len(vorg) > 0 {
+				if len(vorg) < 8 || int(binary.BigEndian.Uint16(vorg[6:])) > (len(vorg)-8)/4 {
+					return fmt.Errorf("%w: VORG", ErrInvalid)
+				}
+
+				origin = float64(int16(binary.BigEndian.Uint16(vorg[4:])))
+
+				for record := range int(binary.BigEndian.Uint16(vorg[6:])) {
+					if int(binary.BigEndian.Uint16(vorg[8+record*4:])) == index {
+						origin = float64(int16(binary.BigEndian.Uint16(vorg[10+record*4:])))
+
+						break
+					}
+				}
+			}
+
+			bearing := origin - float64(glyph.Bounds.YMax)
+			if bearing < -32768 || bearing > 32767 {
+				return fmt.Errorf("%w: vertical bearing range", ErrUnsupported)
+			}
+
+			vertical[index].Bearing = int16(bearing)
+		}
+
+		encoded, err := EncodeGlyph(glyph)
+		if err != nil {
+			return err
+		}
+
+		binary.BigEndian.PutUint32(loca[index*4:], uint32(len(glyf)))
+
+		glyf = append(glyf, encoded...)
+		if len(glyf)%2 != 0 {
+			glyf = append(glyf, 0)
+		}
+
+		if len(glyf) > MaxSize {
+			return ErrLimit
+		}
+
+		maxPoints = max(maxPoints, len(glyph.Points))
+		maxContours = max(maxContours, len(glyph.EndPoints))
+
+		if len(outline.variations) > 0 {
+			variationBlocks[index], err = encodeGlyphVariations(outline.variations, converted.deltas, len(glyph.Points))
+			if err != nil {
+				return err
+			}
+		}
+	}
+
+	binary.BigEndian.PutUint32(loca[len(outlines)*4:], uint32(len(glyf)))
+
+	font.tables["glyf"] = glyf
+	font.tables["loca"] = loca
+
+	maxp := make([]byte, 32)
+	binary.BigEndian.PutUint32(maxp, 0x10000)
+	binary.BigEndian.PutUint16(maxp[4:], uint16(len(outlines)))
+	binary.BigEndian.PutUint16(maxp[6:], uint16(maxPoints))
+	binary.BigEndian.PutUint16(maxp[8:], uint16(maxContours))
+	binary.BigEndian.PutUint16(maxp[14:], 1)
+
+	font.tables["maxp"] = maxp
+
+	head := font.tables["head"]
+	binary.BigEndian.PutUint16(head[50:], 1)
+	binary.BigEndian.PutUint16(head[16:], binary.BigEndian.Uint16(head[16:])&^0x1c)
+	binary.BigEndian.PutUint16(head[36:], uint16(globalBounds.XMin))
+	binary.BigEndian.PutUint16(head[38:], uint16(globalBounds.YMin))
+	binary.BigEndian.PutUint16(head[40:], uint16(globalBounds.XMax))
+	binary.BigEndian.PutUint16(head[42:], uint16(globalBounds.YMax))
+
+	if axes > 0 {
+		size := 20 + (len(outlines)+1)*4
+
+		for _, block := range variationBlocks {
+			size += len(block)
+		}
+
+		if size > MaxSize {
+			return ErrLimit
+		}
+
+		gvar := make([]byte, size)
+		binary.BigEndian.PutUint32(gvar, 0x10000)
+		binary.BigEndian.PutUint16(gvar[4:], uint16(axes))
+		binary.BigEndian.PutUint32(gvar[8:], uint32(20+(len(outlines)+1)*4))
+		binary.BigEndian.PutUint16(gvar[12:], uint16(len(outlines)))
+		binary.BigEndian.PutUint16(gvar[14:], 1)
+		binary.BigEndian.PutUint32(gvar[16:], uint32(20+(len(outlines)+1)*4))
+
+		offset := 0
+
+		for index, block := range variationBlocks {
+			binary.BigEndian.PutUint32(gvar[20+index*4:], uint32(offset))
+			copy(gvar[20+(len(outlines)+1)*4+offset:], block)
+			offset += len(block)
+		}
+
+		binary.BigEndian.PutUint32(gvar[20+len(outlines)*4:], uint32(offset))
+		font.tables["gvar"] = gvar
+	}
+
+	err = font.SetMetrics(false, metrics)
+	if err != nil {
+		return err
+	}
+
+	if len(vertical) > 0 {
+		return font.SetMetrics(true, vertical)
+	}
+
+	return nil
+}
+
+func quadratize(outline variableOutline, tolerance float64) (*quadraticOutline, error) {
+	result := &quadraticOutline{points: make([]Vector, 0, len(outline.outline.Segments)*2), onCurve: make([]bool, 0, len(outline.outline.Segments)*2), deltas: make([][]Vector, len(outline.variations))}
+
+	for index := range result.deltas {
+		result.deltas[index] = make([]Vector, 0, len(outline.outline.Segments)*2)
+	}
+
+	current := make([]Vector, len(outline.variations)+1)
+	points := make([][4]Vector, len(current))
+	open := false
+
+	for index, segment := range outline.outline.Segments {
+		for variant := range points {
+			variantSegment := segment
+
+			if variant > 0 {
+				variantSegment = outline.variations[variant-1].deltas[index]
+			}
+
+			points[variant] = [4]Vector{current[variant], variantSegment.Points[0], variantSegment.Points[1], variantSegment.Points[2]}
+		}
+
+		switch segment.Op {
+		case MoveTo, LineTo:
+			if segment.Op == MoveTo {
+				if open {
+					return nil, fmt.Errorf("%w: unclosed contour", ErrInvalid)
+				}
+
+				open = true
+			}
+
+			for variant := range current {
+				current[variant] = points[variant][1]
+			}
+
+			appendQuadraticPoint(result, current, true)
+		case CurveTo:
+			err := approximateCurve(result, points, tolerance, 0)
+			if err != nil {
+				return nil, err
+			}
+
+			for variant := range current {
+				current[variant] = points[variant][3]
+			}
+		case ClosePath:
+			if !open || len(result.points) == 0 || len(result.points) > 65535 {
+				return nil, fmt.Errorf("%w: contour closure or point limit", ErrInvalid)
+			}
+
+			result.endPoints = append(result.endPoints, uint16(len(result.points)-1))
+			open = false
+		}
+	}
+
+	if open || len(result.endPoints) > 32767 {
+		return nil, fmt.Errorf("%w: contour count or closure", ErrInvalid)
+	}
+
+	return result, nil
+}
+
+func approximateCurve(result *quadraticOutline, curves [][4]Vector, tolerance float64, depth int) error {
+	if depth > 16 || len(result.points) > 65532 {
+		return ErrLimit
+	}
+
+	controls := make([]Vector, len(curves))
+	errorBound := 0.0
+
+	for index, curve := range curves {
+		control := scaleVector(subtractVector(scaleVector(addVector(curve[1], curve[2]), 3), addVector(curve[0], curve[3])), 0.25)
+		controls[index] = control
+
+		elevated := quadratic(curve[0], control, curve[3])
+		errorBound += max(vectorLength(subtractVector(curve[1], elevated.Points[0])), vectorLength(subtractVector(curve[2], elevated.Points[1])))
+	}
+
+	if errorBound <= tolerance {
+		appendQuadraticPoint(result, controls, false)
+
+		for index, curve := range curves {
+			controls[index] = curve[3]
+		}
+
+		appendQuadraticPoint(result, controls, true)
+
+		return nil
+	}
+
+	left := make([][4]Vector, len(curves))
+	right := make([][4]Vector, len(curves))
+
+	for index, curve := range curves {
+		first := midpoint(curve[0], curve[1])
+		second := midpoint(curve[1], curve[2])
+		third := midpoint(curve[2], curve[3])
+
+		fourth := midpoint(first, second)
+		fifth := midpoint(second, third)
+		middle := midpoint(fourth, fifth)
+
+		left[index] = [4]Vector{curve[0], first, fourth, middle}
+		right[index] = [4]Vector{middle, fifth, third, curve[3]}
+	}
+
+	err := approximateCurve(result, left, tolerance, depth+1)
+	if err != nil {
+		return err
+	}
+
+	return approximateCurve(result, right, tolerance, depth+1)
+}
+
+func appendQuadraticPoint(result *quadraticOutline, values []Vector, onCurve bool) {
+	result.points = append(result.points, values[0])
+	result.onCurve = append(result.onCurve, onCurve)
+
+	for index := range result.deltas {
+		result.deltas[index] = append(result.deltas[index], values[index+1])
+	}
+}
+
+func appendRegion(regions []Region, region Region) []Region {
+	for _, existing := range regions {
+		if regionsEqual(existing, region) {
+			return regions
+		}
+	}
+
+	return append(regions, region)
+}
