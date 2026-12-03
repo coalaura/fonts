@@ -29,7 +29,6 @@ jobs:
       CGO_ENABLED: '0'
       GOARCH: ${{ matrix.arch }}
       FONTS_INTEGRATION: '1'
-      PYTHON: /usr/bin/python3
       NOTO_COLOR_EMOJI: /usr/share/fonts/truetype/noto/NotoColorEmoji.ttf
     steps:
       - name: Check out source
@@ -45,10 +44,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y \
             fonts-noto-color-emoji \
+            libfreetype6 \
             libharfbuzz-bin \
             opentype-sanitizer \
-            python3-fonttools \
+            python3-venv \
             woff2
+          python3 -m venv "$RUNNER_TEMP/fonttools"
+          "$RUNNER_TEMP/fonttools/bin/python" -m pip install --disable-pip-version-check -r testdata/requirements.txt
+          echo "PYTHON=$RUNNER_TEMP/fonttools/bin/python" >> "$GITHUB_ENV"
 
       - name: Test
         run: go test -count=1 ./...

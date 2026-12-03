@@ -199,18 +199,31 @@ func checkShaping(t *testing.T, executable, path, name string, sample shapingCas
 func independentTool(t *testing.T, environment, name string) string {
 	t.Helper()
 
-	configured := os.Getenv(environment)
-	if configured != "" {
-		return configured
+	path := os.Getenv(environment)
+	if path == "" {
+		var err error
+
+		path, err = exec.LookPath(name)
+		if err != nil {
+			if os.Getenv("FONTS_INTEGRATION") != "" {
+				t.Fatalf("required independent reader %s: %v", name, err)
+			}
+
+			t.Skipf("independent reader %s not installed", name)
+		}
 	}
 
-	path, err := exec.LookPath(name)
-	if err != nil {
-		if os.Getenv("FONTS_INTEGRATION") != "" {
-			t.Fatalf("required independent reader %s: %v", name, err)
-		}
+	if environment == "PYTHON" {
+		command := exec.Command(path, "-c", "import fontTools; assert fontTools.__version__ == '4.69.1', fontTools.__version__")
 
-		t.Skipf("independent reader %s not installed", name)
+		output, err := command.CombinedOutput()
+		if err != nil {
+			if os.Getenv("FONTS_INTEGRATION") != "" {
+				t.Fatalf("required FontTools 4.69.1: %v\n%s", err, output)
+			}
+
+			t.Skipf("independent reader requires FontTools 4.69.1: %v\n%s", err, output)
+		}
 	}
 
 	return path

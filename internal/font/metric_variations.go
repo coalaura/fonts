@@ -6,6 +6,17 @@ import (
 	"math"
 )
 
+type metricOperation struct {
+	font            *Font
+	horizontal      *variationStore
+	vertical        *variationStore
+	cff             *cffFont
+	metrics         []Metric
+	verticalOrigins bool
+	glyphs          []*TrueTypeGlyph
+	tuples          [][]glyphTuple
+}
+
 // MetricsAt returns instance advances and bearings in font units.
 func (font *Font) MetricsAt(vertical bool, coordinates map[Tag]float64) ([]Metric, error) {
 	metrics, err := font.Metrics(vertical)
@@ -29,20 +40,27 @@ func (font *Font) MetricsAt(vertical bool, coordinates map[Tag]float64) ([]Metri
 		return nil, err
 	}
 
-	var regions []Region
+	operation := &metricOperation{font: font}
 
-	if store != nil {
-		regions = store.regions
+	if font.HasTable("glyf") {
+		operation.glyphs = make([]*TrueTypeGlyph, len(metrics))
+		operation.tuples = make([][]glyphTuple, len(metrics))
 	}
 
-	if font.HasTable("gvar") {
-		glyphRegions, regionErr := font.gvarRegions()
-		if regionErr != nil {
-			return nil, regionErr
+	if font.HasTable("CFF ") || font.HasTable("CFF2") {
+		operation.cff, err = font.cff()
+		if err != nil {
+			return nil, err
 		}
+	}
 
-		for _, region := range glyphRegions {
-			regions = appendRegion(regions, region)
+	var scalars []float64
+
+	if store != nil {
+		scalars = make([]float64, len(store.regions))
+
+		for index, region := range store.regions {
+			scalars[index] = region.Scalar(normalized)
 		}
 	}
 
@@ -50,41 +68,55 @@ func (font *Font) MetricsAt(vertical bool, coordinates map[Tag]float64) ([]Metri
 		advance := float64(metrics[glyph].Advance)
 		bearing := float64(metrics[glyph].Bearing)
 
-		var origin float64
+		var phantoms [4]Vector
 
-		for _, region := range regions {
-			deltas, deltaErr := font.metricDeltas(uint16(glyph), region)
-			if deltaErr != nil {
-				return nil, deltaErr
+		if font.HasTable("glyf") {
+			native, tuples, glyphErr := operation.nativeGlyph(uint16(glyph))
+			if glyphErr != nil {
+				return nil, glyphErr
 			}
 
-			delta := deltas[1].X - deltas[0].X
+			deltas := applyGlyphDeltas(native, tuples, normalized, nil)
+			if len(deltas) >= 4 {
+				copy(phantoms[:], deltas[len(deltas)-4:])
+			}
+		}
 
-			if vertical {
-				delta = deltas[2].Y - deltas[3].Y
+		delta := phantoms[1].X - phantoms[0].X
+		origin := phantoms[0].X
+
+		if vertical {
+			delta = phantoms[2].Y - phantoms[3].Y
+			origin = phantoms[2].Y
+		}
+
+		if store != nil {
+			delta, err = metricDeltaAt(font.tables[tag], store, uint16(glyph), 8, scalars)
+			if err != nil {
+				return nil, err
 			}
 
-			scalar := region.Scalar(normalized)
-			advance += delta * scalar
-
-			if vertical {
-				origin += deltas[2].Y * scalar
-			} else {
-				origin += deltas[0].X * scalar
+			if vertical && binary.BigEndian.Uint32(font.tables[tag][20:]) != 0 {
+				origin, err = metricDeltaAt(font.tables[tag], store, uint16(glyph), 20, scalars)
+				if err != nil {
+					return nil, err
+				}
 			}
 
-			if store != nil && binary.BigEndian.Uint32(font.tables[tag][12:]) != 0 {
-				bearingDelta, bearingErr := metricDelta(font.tables[tag], store, uint16(glyph), 12, region)
+			if binary.BigEndian.Uint32(font.tables[tag][12:]) != 0 {
+				bearingDelta, bearingErr := metricDeltaAt(font.tables[tag], store, uint16(glyph), 12, scalars)
 				if bearingErr != nil {
 					return nil, bearingErr
 				}
 
-				bearing += bearingDelta * scalar
+				bearing += bearingDelta
 			}
 		}
 
+		advance += delta
+
 		if store == nil || binary.BigEndian.Uint32(font.tables[tag][12:]) == 0 {
-			change, changeErr := font.metricBoundChange(uint16(glyph), vertical, normalized)
+			change, changeErr := operation.metricBoundChange(uint16(glyph), vertical, normalized)
 			if changeErr != nil {
 				return nil, changeErr
 			}
@@ -111,14 +143,15 @@ func (font *Font) MetricsAt(vertical bool, coordinates map[Tag]float64) ([]Metri
 	return metrics, nil
 }
 
-func (font *Font) metricBoundChange(glyphID uint16, vertical bool, normalized []float64) (float64, error) {
+func (operation *metricOperation) metricBoundChange(glyphID uint16, vertical bool, normalized []float64) (float64, error) {
+	font := operation.font
 	if font.HasTable("glyf") {
-		glyph, err := font.TrueTypeGlyph(glyphID)
+		glyph, _, err := operation.nativeGlyph(glyphID)
 		if err != nil {
 			return 0, err
 		}
 
-		expanded, err := font.expandGlyph(glyphID, normalized, nil, 0)
+		expanded, err := operation.expandGlyph(glyphID, normalized, nil, 0)
 		if err != nil || len(expanded.points) == 0 {
 			return 0, err
 		}
@@ -142,10 +175,7 @@ func (font *Font) metricBoundChange(glyphID uint16, vertical bool, normalized []
 		return 0, nil
 	}
 
-	cff, err := font.cff()
-	if err != nil {
-		return 0, err
-	}
+	cff := operation.cff
 
 	if cff.store == nil {
 		return 0, nil
@@ -198,26 +228,25 @@ func (font *Font) metricStore(tag Tag) (*variationStore, error) {
 	return parseVariationStore(data[int(offset):])
 }
 
-func (font *Font) metricDeltas(glyphID uint16, region Region) ([4]Vector, error) {
+func (operation *metricOperation) metricDeltas(glyphID uint16, region Region) ([4]Vector, error) {
+	font := operation.font
+
 	var result [4]Vector
 
 	verticalVariations := font.tables["VVAR"]
 	missingOriginMap := len(verticalVariations) < 24 || binary.BigEndian.Uint32(verticalVariations[20:]) == 0
 
-	if font.IsVariable() && font.HasTable("vmtx") && !font.HasTable("glyf") && !font.HasTable("VORG") && missingOriginMap {
+	if operation.verticalOrigins && font.IsVariable() && font.HasTable("vmtx") && !font.HasTable("glyf") && !font.HasTable("VORG") && missingOriginMap {
 		return result, fmt.Errorf("%w: variable vertical origin requires VORG or a VVAR origin map", ErrUnrepresentable)
 	}
 
 	if font.HasTable("glyf") {
-		glyph, err := font.TrueTypeGlyph(glyphID)
+		glyph, tuples, err := operation.nativeGlyph(glyphID)
 		if err != nil {
 			return result, err
 		}
 
-		deltas, err := font.glyphDeltas(glyphID, glyph, nil, region)
-		if err != nil {
-			return result, err
-		}
+		deltas := applyGlyphDeltas(glyph, tuples, nil, region)
 
 		if len(deltas) >= 4 {
 			copy(result[:], deltas[len(deltas)-4:])
@@ -227,9 +256,10 @@ func (font *Font) metricDeltas(glyphID uint16, region Region) ([4]Vector, error)
 	metricTags := []Tag{"HVAR", "VVAR"}
 
 	for _, tag := range metricTags {
-		store, err := font.metricStore(tag)
-		if err != nil {
-			return result, err
+		store := operation.horizontal
+
+		if tag == "VVAR" {
+			store = operation.vertical
 		}
 
 		if store == nil {
@@ -262,7 +292,109 @@ func (font *Font) metricDeltas(glyphID uint16, region Region) ([4]Vector, error)
 	return result, nil
 }
 
+func (font *Font) metricOperation(vertical bool) (*metricOperation, error) {
+	operation := &metricOperation{font: font, verticalOrigins: vertical}
+
+	if font.HasTable("glyf") {
+		operation.glyphs = make([]*TrueTypeGlyph, font.GlyphCount())
+		operation.tuples = make([][]glyphTuple, font.GlyphCount())
+	}
+
+	var err error
+
+	operation.metrics, err = font.Metrics(false)
+	if err != nil {
+		return nil, err
+	}
+
+	operation.horizontal, err = font.metricStore("HVAR")
+	if err != nil {
+		return nil, err
+	}
+
+	if vertical {
+		operation.vertical, err = font.metricStore("VVAR")
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if font.flavor == CFF {
+		operation.cff, err = font.cff()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	return operation, nil
+}
+
+func (operation *metricOperation) nativeGlyph(glyphID uint16) (*TrueTypeGlyph, []glyphTuple, error) {
+	if int(glyphID) >= operation.font.GlyphCount() {
+		return nil, nil, ErrInvalid
+	}
+
+	if len(operation.glyphs) > 0 && operation.glyphs[glyphID] != nil {
+		return operation.glyphs[glyphID], operation.tuples[glyphID], nil
+	}
+
+	glyph, err := operation.font.TrueTypeGlyph(glyphID)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	count := len(glyph.Points)
+
+	if len(glyph.Components) > 0 {
+		count = len(glyph.Components)
+	}
+
+	tuples, err := operation.font.glyphTuples(glyphID, count+4)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	if len(operation.glyphs) > 0 {
+		operation.glyphs[glyphID] = glyph
+		operation.tuples[glyphID] = tuples
+	}
+
+	return glyph, tuples, nil
+}
+
 func metricDelta(data []byte, store *variationStore, glyph uint16, field int, region Region) (float64, error) {
+	item, deltas, err := metricItem(data, store, glyph, field)
+	if err != nil || item == nil {
+		return 0, err
+	}
+
+	value := 0.0
+
+	for index, regionIndex := range item.indices {
+		if regionsEqual(region, store.regions[regionIndex]) {
+			value += float64(deltas[index])
+		}
+	}
+
+	return value, nil
+}
+
+func metricDeltaAt(data []byte, store *variationStore, glyph uint16, field int, scalars []float64) (float64, error) {
+	item, deltas, err := metricItem(data, store, glyph, field)
+	if err != nil || item == nil {
+		return 0, err
+	}
+
+	value := 0.0
+
+	for index, regionIndex := range item.indices {
+		value += float64(deltas[index]) * scalars[regionIndex]
+	}
+
+	return value, nil
+}
+
+func metricItem(data []byte, store *variationStore, glyph uint16, field int) (*variationData, []int32, error) {
 	offset := binary.BigEndian.Uint32(data[field:])
 
 	outer := uint32(0)
@@ -270,7 +402,7 @@ func metricDelta(data []byte, store *variationStore, glyph uint16, field int, re
 
 	if offset != 0 {
 		if uint64(offset)+4 > uint64(len(data)) {
-			return 0, fmt.Errorf("%w: metric index map", ErrInvalid)
+			return nil, nil, fmt.Errorf("%w: metric index map", ErrInvalid)
 		}
 
 		mapping := data[int(offset):]
@@ -281,17 +413,17 @@ func metricDelta(data []byte, store *variationStore, glyph uint16, field int, re
 
 		if mapping[0] == 1 {
 			if len(mapping) < 6 {
-				return 0, ErrInvalid
+				return nil, nil, ErrInvalid
 			}
 
 			count = binary.BigEndian.Uint32(mapping[2:])
 			header = 6
 		} else if mapping[0] != 0 {
-			return 0, ErrInvalid
+			return nil, nil, ErrInvalid
 		}
 
 		if count == 0 || uint64(count) > uint64((len(mapping)-header)/entrySize) {
-			return 0, fmt.Errorf("%w: metric map count", ErrInvalid)
+			return nil, nil, fmt.Errorf("%w: metric map count", ErrInvalid)
 		}
 
 		start := header + int(min(uint32(glyph), count-1))*entrySize
@@ -304,26 +436,23 @@ func metricDelta(data []byte, store *variationStore, glyph uint16, field int, re
 		outer = value >> bits
 		inner = value & ((1 << bits) - 1)
 	} else if field != 8 {
-		return 0, nil
+		return nil, nil, nil
+	}
+
+	if outer == 0xffff && inner == 0xffff {
+		return nil, nil, nil
 	}
 
 	if uint64(outer) >= uint64(len(store.data)) || uint64(inner) >= uint64(len(store.data[outer].deltas)) {
-		return 0, fmt.Errorf("%w: metric delta index", ErrInvalid)
+		return nil, nil, fmt.Errorf("%w: metric delta index", ErrInvalid)
 	}
 
-	value := 0.0
 	item := &store.data[outer]
-
-	for index, regionIndex := range item.indices {
-		if regionsEqual(region, store.regions[regionIndex]) {
-			value += float64(item.deltas[inner][index])
-		}
-	}
-
-	return value, nil
+	return item, item.deltas[inner], nil
 }
 
-func encodeMetricVariations(source *Font, outlines []variableOutline, axes int, vertical bool) ([]byte, error) {
+func encodeMetricVariations(operation *metricOperation, outlines []variableOutline, axes int, vertical bool) ([]byte, error) {
+	source := operation.font
 	regions := make([]Region, 0, 16)
 	tag := Tag("HVAR")
 	fields := []int{8}
@@ -333,9 +462,10 @@ func encodeMetricVariations(source *Font, outlines []variableOutline, axes int, 
 		fields = append(fields, 20)
 	}
 
-	original, err := source.metricStore(tag)
-	if err != nil {
-		return nil, err
+	original := operation.horizontal
+
+	if vertical {
+		original = operation.vertical
 	}
 
 	if original != nil {
@@ -401,6 +531,8 @@ func encodeMetricVariations(source *Font, outlines []variableOutline, axes int, 
 				}
 
 				if field == 12 || field == 16 {
+					var err error
+
 					value, err = metricDelta(source.tables[tag], original, uint16(glyphID), field, region)
 					if err != nil {
 						return nil, err

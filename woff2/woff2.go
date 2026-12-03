@@ -676,7 +676,7 @@ func encodeFonts(fonts []*font.Font, collection bool) ([]byte, error) {
 		result = append(result, privateData...)
 	}
 
-	for len(result)%4 != 0 {
+	for len(privateData) == 0 && len(result)%4 != 0 {
 		result = append(result, 0)
 	}
 

@@ -117,6 +117,10 @@ func (font *Font) SetMetrics(vertical bool, metrics []Metric) error {
 
 			bounds = glyph.Bounds
 			nonempty = len(glyph.Points) > 0 || len(glyph.Components) > 0
+
+			if !vertical && font.IsVariable() && metric.Bearing != bounds.XMin {
+				return fmt.Errorf("%w: variable TrueType bearing must equal xMin for glyph %d", ErrInvalid, index)
+			}
 		} else {
 			outline, err := cff.outline(uint16(index), weights, 0)
 			if err != nil {
@@ -170,7 +174,14 @@ func (font *Font) SetMetrics(vertical bool, metrics []Metric) error {
 	if !vertical && len(font.tables["head"]) >= 18 {
 		head := font.tables["head"]
 		flags := binary.BigEndian.Uint16(head[16:])
-		binary.BigEndian.PutUint16(head[16:], flags&^2)
+
+		if font.IsVariable() && font.HasTable("glyf") {
+			flags |= 2
+		} else {
+			flags &^= 2
+		}
+
+		binary.BigEndian.PutUint16(head[16:], flags)
 	}
 
 	delete(font.tables, "DSIG")

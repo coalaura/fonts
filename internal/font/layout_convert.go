@@ -30,7 +30,7 @@ func (font *Font) repairPointReferences(result *Font) error {
 
 		attachments := int(binary.BigEndian.Uint16(data[6:]))
 		if attachments != 0 {
-			preserved, attachmentErr := font.remapAttachments(result, data, attachments)
+			preserved, attachmentErr := font.remapAttachments(result, font.tables["GDEF"], attachments)
 			if attachmentErr != nil {
 				return attachmentErr
 			}
@@ -38,6 +38,8 @@ func (font *Font) repairPointReferences(result *Font) error {
 			if !preserved {
 				binary.BigEndian.PutUint16(data[6:], 0)
 			}
+
+			data = result.tables["GDEF"]
 		}
 
 		offset := int(binary.BigEndian.Uint16(data[8:]))
@@ -83,9 +85,35 @@ func (font *Font) remapAttachments(target *Font, data []byte, offset int) (bool,
 		return false, ErrInvalid
 	}
 
-	regions, err := font.attachmentRegions()
+	beforeOperation, err := font.metricOperation(false)
 	if err != nil {
 		return false, err
+	}
+
+	afterOperation, err := target.metricOperation(false)
+	if err != nil {
+		return false, err
+	}
+
+	regions, err := beforeOperation.attachmentRegions()
+	if err != nil {
+		return false, err
+	}
+
+	// Build a new list: AttachPoint records may be shared by unrelated glyphs.
+	// Source indices must stay immutable until every glyph has been remapped.
+	list := make([]byte, 4+count*2)
+	if len(list) > 65535 || len(target.tables["GDEF"]) > 65535 {
+		return false, nil
+	}
+
+	binary.BigEndian.PutUint16(list, uint16(len(list)))
+	binary.BigEndian.PutUint16(list[2:], uint16(count))
+	list = binary.BigEndian.AppendUint16(list, 1)
+	list = binary.BigEndian.AppendUint16(list, uint16(count))
+
+	for _, glyph := range glyphs {
+		list = binary.BigEndian.AppendUint16(list, glyph)
 	}
 
 	for index, glyph := range glyphs {
@@ -96,12 +124,12 @@ func (font *Font) remapAttachments(target *Font, data []byte, offset int) (bool,
 			return false, pointErr
 		}
 
-		before, beforeErr := font.attachmentPoints(glyph, nil)
+		before, beforeErr := beforeOperation.attachmentPoints(glyph, nil)
 		if beforeErr != nil {
 			return false, beforeErr
 		}
 
-		after, afterErr := target.attachmentPoints(glyph, nil)
+		after, afterErr := afterOperation.attachmentPoints(glyph, nil)
 		if afterErr != nil {
 			return false, afterErr
 		}
@@ -110,12 +138,12 @@ func (font *Font) remapAttachments(target *Font, data []byte, offset int) (bool,
 		afterInstances := make([][]Vector, len(regions))
 
 		for regionIndex, region := range regions {
-			beforeInstances[regionIndex], err = font.attachmentPoints(glyph, region)
+			beforeInstances[regionIndex], err = beforeOperation.attachmentPoints(glyph, region)
 			if err != nil {
 				return false, err
 			}
 
-			afterInstances[regionIndex], err = target.attachmentPoints(glyph, region)
+			afterInstances[regionIndex], err = afterOperation.attachmentPoints(glyph, region)
 			if err != nil {
 				return false, err
 			}
@@ -153,7 +181,7 @@ func (font *Font) remapAttachments(target *Font, data []byte, offset int) (bool,
 				}
 			}
 
-			if found < 0 {
+			if found < 0 || found > 65535 {
 				return false, nil
 			}
 
@@ -162,52 +190,68 @@ func (font *Font) remapAttachments(target *Font, data []byte, offset int) (bool,
 
 		slices.Sort(remapped)
 
-		for point, mapped := range remapped {
-			binary.BigEndian.PutUint16(data[position+2+point*2:], mapped)
+		if len(list) > 65535 {
+			return false, nil
+		}
+
+		binary.BigEndian.PutUint16(list[4+index*2:], uint16(len(list)))
+		list = binary.BigEndian.AppendUint16(list, uint16(len(remapped)))
+
+		for _, mapped := range remapped {
+			list = binary.BigEndian.AppendUint16(list, mapped)
 		}
 	}
+
+	output := target.tables["GDEF"]
+
+	start := len(output)
+	if len(list) > MaxSize-start {
+		return false, ErrLimit
+	}
+
+	output = append(output, list...)
+	binary.BigEndian.PutUint16(output[6:], uint16(start))
+
+	target.tables["GDEF"] = output
 
 	return true, nil
 }
 
-func (font *Font) attachmentRegions() ([]Region, error) {
+func (operation *metricOperation) attachmentRegions() ([]Region, error) {
+	font := operation.font
 	if !font.IsVariable() {
 		return nil, nil
 	}
 
 	if font.flavor == TrueType {
-		return font.gvarRegions()
+		return operation.gvarRegions()
 	}
 
-	cff, err := font.cff()
-	if err != nil || cff.store == nil {
-		return nil, err
+	cff := operation.cff
+	if cff.store == nil {
+		return nil, nil
 	}
 
 	return cff.store.regions, nil
 }
 
-func (font *Font) attachmentPoints(glyph uint16, region Region) ([]Vector, error) {
+func (operation *metricOperation) attachmentPoints(glyph uint16, region Region) ([]Vector, error) {
+	font := operation.font
 	if font.flavor == TrueType {
-		expanded, err := font.expandGlyph(glyph, nil, region, 0)
+		expanded, err := operation.expandGlyph(glyph, nil, region, 0)
 		if err != nil {
 			return nil, err
 		}
 
-		metrics, err := font.Metrics(false)
+		native, _, err := operation.nativeGlyph(glyph)
 		if err != nil {
 			return nil, err
 		}
 
-		native, err := font.TrueTypeGlyph(glyph)
-		if err != nil {
-			return nil, err
-		}
-
-		origin := float64(native.Bounds.XMin) - float64(metrics[glyph].Bearing)
+		origin := float64(native.Bounds.XMin) - float64(operation.metrics[glyph].Bearing)
 
 		if region != nil {
-			deltas, deltaErr := font.metricDeltas(glyph, region)
+			deltas, deltaErr := operation.metricDeltas(glyph, region)
 			if deltaErr != nil {
 				return nil, deltaErr
 			}
@@ -222,10 +266,7 @@ func (font *Font) attachmentPoints(glyph uint16, region Region) ([]Vector, error
 		return expanded.points, nil
 	}
 
-	cff, err := font.cff()
-	if err != nil {
-		return nil, err
-	}
+	cff := operation.cff
 
 	var weights []float64
 

@@ -194,11 +194,16 @@ func (glyph *expandedGlyph) outline() *Outline {
 }
 
 func (font *Font) expandGlyph(glyphID uint16, coordinates []float64, selected Region, depth int) (*expandedGlyph, error) {
+	operation := &metricOperation{font: font}
+	return operation.expandGlyph(glyphID, coordinates, selected, depth)
+}
+
+func (operation *metricOperation) expandGlyph(glyphID uint16, coordinates []float64, selected Region, depth int) (*expandedGlyph, error) {
 	if depth > 32 {
 		return nil, fmt.Errorf("%w: composite glyph recursion", ErrInvalid)
 	}
 
-	glyph, err := font.TrueTypeGlyph(glyphID)
+	glyph, tuples, err := operation.nativeGlyph(glyphID)
 	if err != nil {
 		return nil, err
 	}
@@ -209,10 +214,7 @@ func (font *Font) expandGlyph(glyphID uint16, coordinates []float64, selected Re
 		count = len(glyph.Components)
 	}
 
-	deltas, err := font.glyphDeltas(glyphID, glyph, coordinates, selected)
-	if err != nil {
-		return nil, err
-	}
+	deltas := applyGlyphDeltas(glyph, tuples, coordinates, selected)
 
 	if deltas == nil {
 		deltas = make([]Vector, count+4)
@@ -226,7 +228,7 @@ func (font *Font) expandGlyph(glyphID uint16, coordinates []float64, selected Re
 	}
 
 	for index, component := range glyph.Components {
-		child, childErr := font.expandGlyph(component.GlyphID, coordinates, selected, depth+1)
+		child, childErr := operation.expandGlyph(component.GlyphID, coordinates, selected, depth+1)
 		if childErr != nil {
 			return nil, childErr
 		}

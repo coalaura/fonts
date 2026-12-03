@@ -80,35 +80,29 @@ func (font *Font) convert(flavor Flavor, options ConvertOptions) (*Font, *Conver
 		return nil, nil, err
 	}
 
-	var (
-		cff     *cffFont
-		regions []Region
-	)
+	operation, err := font.metricOperation(true)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	cff := operation.cff
+
+	var regions []Region
 
 	if font.flavor == CFF {
-		cff, err = font.cff()
-		if err != nil {
-			return nil, nil, err
-		}
-
 		if cff.store != nil {
 			regions = cff.store.regions
 		}
 	} else {
-		regions, err = font.gvarRegions()
+		regions, err = operation.gvarRegions()
 		if err != nil {
 			return nil, nil, err
 		}
 	}
 
-	metricTags := []Tag{"HVAR", "VVAR"}
+	stores := []*variationStore{operation.horizontal, operation.vertical}
 
-	for _, tag := range metricTags {
-		store, storeErr := font.metricStore(tag)
-		if storeErr != nil {
-			return nil, nil, storeErr
-		}
-
+	for _, store := range stores {
 		if store != nil {
 			for _, region := range store.regions {
 				regions = appendRegion(regions, region)
@@ -125,7 +119,7 @@ func (font *Font) convert(flavor Flavor, options ConvertOptions) (*Font, *Conver
 	outlines := make([]variableOutline, font.GlyphCount())
 
 	for index := range outlines {
-		outline, outlineErr := font.variableOutline(uint16(index), cff, regions)
+		outline, outlineErr := operation.variableOutline(uint16(index), regions)
 		if outlineErr != nil {
 			return nil, nil, fmt.Errorf("glyph %d: %w", index, outlineErr)
 		}
@@ -136,12 +130,34 @@ func (font *Font) convert(flavor Flavor, options ConvertOptions) (*Font, *Conver
 		for variation := range outlines[index].variations {
 			reversed := Outline{Segments: outlines[index].variations[variation].deltas}
 			reverseOutline(&reversed)
+
 			outlines[index].variations[variation].deltas = reversed.Segments
 		}
 	}
 
 	result := font.Clone()
 	report := &ConversionReport{}
+
+	if flavor == CFF && len(variations.Axes) == 0 {
+		unresolvedOverlap := false
+
+		for index := range outlines {
+			if overlappingContourBounds(outlines[index].outline) {
+				merged, exact := removeRectangleOverlaps(outlines[index].outline)
+				if exact {
+					outlines[index].outline = merged
+
+					continue
+				}
+
+				unresolvedOverlap = true
+			}
+		}
+
+		if unresolvedOverlap {
+			report.Losses = append(report.Losses, "potential filled-geometry loss: unresolved contour overlaps are unsafe for portable CFF1 fill")
+		}
+	}
 
 	report.HintsRemoved, err = font.hasNativeHints()
 	if err != nil {
@@ -162,7 +178,7 @@ func (font *Font) convert(flavor Flavor, options ConvertOptions) (*Font, *Conver
 
 	if flavor == CFF {
 		if font.IsVariable() && !font.HasTable("HVAR") {
-			result.tables["HVAR"], err = encodeMetricVariations(font, outlines, len(variations.Axes), false)
+			result.tables["HVAR"], err = encodeMetricVariations(operation, outlines, len(variations.Axes), false)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -176,7 +192,7 @@ func (font *Font) convert(flavor Flavor, options ConvertOptions) (*Font, *Conver
 
 			verticalVariations := font.tables["VVAR"]
 			if font.IsVariable() && (len(verticalVariations) < 24 || binary.BigEndian.Uint32(verticalVariations[20:]) == 0) {
-				result.tables["VVAR"], err = encodeMetricVariations(font, outlines, len(variations.Axes), true)
+				result.tables["VVAR"], err = encodeMetricVariations(operation, outlines, len(variations.Axes), true)
 				if err != nil {
 					return nil, nil, err
 				}
@@ -259,22 +275,11 @@ func (font *Font) convert(flavor Flavor, options ConvertOptions) (*Font, *Conver
 	return result, report, nil
 }
 
-func (font *Font) gvarRegions() ([]Region, error) {
+func (operation *metricOperation) gvarRegions() ([]Region, error) {
 	regions := make([]Region, 0, 16)
 
-	for glyphID := range font.GlyphCount() {
-		glyph, err := font.TrueTypeGlyph(uint16(glyphID))
-		if err != nil {
-			return nil, err
-		}
-
-		count := len(glyph.Points)
-
-		if len(glyph.Components) > 0 {
-			count = len(glyph.Components)
-		}
-
-		tuples, err := font.glyphTuples(uint16(glyphID), count+4)
+	for glyphID := range operation.font.GlyphCount() {
+		_, tuples, err := operation.nativeGlyph(uint16(glyphID))
 		if err != nil {
 			return nil, err
 		}
@@ -319,7 +324,8 @@ func (font *Font) verticalOrigins() ([]byte, error) {
 	return data, nil
 }
 
-func (font *Font) variableOutline(glyph uint16, cff *cffFont, regions []Region) (*variableOutline, error) {
+func (operation *metricOperation) variableOutline(glyph uint16, regions []Region) (*variableOutline, error) {
+	cff := operation.cff
 	weights := make([]float64, len(regions))
 
 	var (
@@ -332,7 +338,7 @@ func (font *Font) variableOutline(glyph uint16, cff *cffFont, regions []Region) 
 	} else {
 		var expanded *expandedGlyph
 
-		expanded, err = font.expandGlyph(glyph, nil, nil, 0)
+		expanded, err = operation.expandGlyph(glyph, nil, nil, 0)
 		if err == nil {
 			base = expanded.outline()
 		}
@@ -345,17 +351,12 @@ func (font *Font) variableOutline(glyph uint16, cff *cffFont, regions []Region) 
 	origin := 0.0
 
 	if cff == nil {
-		metrics, metricErr := font.Metrics(false)
-		if metricErr != nil {
-			return nil, metricErr
-		}
-
-		native, glyphErr := font.TrueTypeGlyph(glyph)
+		native, _, glyphErr := operation.nativeGlyph(glyph)
 		if glyphErr != nil {
 			return nil, glyphErr
 		}
 
-		origin = float64(native.Bounds.XMin) - float64(metrics[glyph].Bearing)
+		origin = float64(native.Bounds.XMin) - float64(operation.metrics[glyph].Bearing)
 		translateOutline(base, Vector{X: -origin})
 	}
 
@@ -371,7 +372,7 @@ func (font *Font) variableOutline(glyph uint16, cff *cffFont, regions []Region) 
 		} else {
 			var expanded *expandedGlyph
 
-			expanded, err = font.expandGlyph(glyph, nil, region, 0)
+			expanded, err = operation.expandGlyph(glyph, nil, region, 0)
 			if err == nil {
 				varied = expanded.outline()
 			}
@@ -381,7 +382,7 @@ func (font *Font) variableOutline(glyph uint16, cff *cffFont, regions []Region) 
 			return nil, err
 		}
 
-		phantoms, phantomErr := font.metricDeltas(glyph, region)
+		phantoms, phantomErr := operation.metricDeltas(glyph, region)
 		if phantomErr != nil {
 			return nil, phantomErr
 		}

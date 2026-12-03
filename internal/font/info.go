@@ -60,8 +60,8 @@ func (font *Font) Info() (*Info, error) {
 }
 
 // SetInfo updates default-face names, OS/2 selection/class fields, head style,
-// post slant and the horizontal caret slope atomically. Variation axes and
-// named-instance coordinates retain their independent meanings.
+// post slant and the horizontal caret slope atomically. Edits must agree with
+// existing variation-axis defaults.
 func (font *Font) SetInfo(info Info) error {
 	if info.Family == "" || info.Subfamily == "" || info.Weight < 1 || info.Weight > 1000 || info.Width < 1 || info.Width > 9 || info.Style > Oblique {
 		return fmt.Errorf("%w: face metadata", ErrInvalid)
@@ -69,6 +69,40 @@ func (font *Font) SetInfo(info Info) error {
 
 	if len(font.tables["OS/2"]) < 78 || len(font.tables["head"]) < 54 || len(font.tables["post"]) < 32 || len(font.tables["hhea"]) < 36 {
 		return fmt.Errorf("%w: face metadata tables", ErrInvalid)
+	}
+
+	variations, err := font.Variations()
+	if err != nil {
+		return err
+	}
+
+	widths := [...]float64{50, 62.5, 75, 87.5, 100, 112.5, 125, 150, 200}
+
+	for _, axis := range variations.Axes {
+		conflict := false
+
+		switch axis.Tag {
+		case "wght":
+			conflict = float64(info.Weight) != math.Round(axis.Default)
+		case "wdth":
+			closest := 0
+
+			for index, width := range widths {
+				if math.Abs(width-axis.Default) < math.Abs(widths[closest]-axis.Default) {
+					closest = index
+				}
+			}
+
+			conflict = int(info.Width) != closest+1
+		case "ital":
+			conflict = (info.Style == Italic) != (axis.Default != 0)
+		case "slnt":
+			conflict = (axis.Default != 0 && info.Style == Upright) || (axis.Default == 0 && info.Style == Oblique)
+		}
+
+		if conflict {
+			return fmt.Errorf("%w: metadata conflicts with %s axis default", ErrInvalid, axis.Tag)
+		}
 	}
 
 	result := font.Clone()
@@ -111,6 +145,12 @@ func (font *Font) SetInfo(info Info) error {
 		angle = 0
 	} else if angle == 0 {
 		angle = -12 * 65536
+	}
+
+	for _, axis := range variations.Axes {
+		if axis.Tag == "slnt" {
+			angle = int32(math.Round(axis.Default * 65536))
+		}
 	}
 
 	binary.BigEndian.PutUint32(result.tables["post"][4:], uint32(angle))

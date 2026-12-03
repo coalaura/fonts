@@ -176,16 +176,15 @@ func (font *Font) glyphTuples(glyphID uint16, pointCount int) ([]glyphTuple, err
 	return result, nil
 }
 
-func (font *Font) glyphDeltas(glyphID uint16, glyph *TrueTypeGlyph, coordinates []float64, selected Region) ([]Vector, error) {
+func applyGlyphDeltas(glyph *TrueTypeGlyph, tuples []glyphTuple, coordinates []float64, selected Region) []Vector {
+	if len(tuples) == 0 {
+		return nil
+	}
+
 	pointCount := len(glyph.Points)
 
 	if len(glyph.Components) > 0 {
 		pointCount = len(glyph.Components)
-	}
-
-	tuples, err := font.glyphTuples(glyphID, pointCount+4)
-	if err != nil || len(tuples) == 0 {
-		return nil, err
 	}
 
 	result := make([]Vector, pointCount+4)
@@ -229,7 +228,7 @@ func (font *Font) glyphDeltas(glyphID uint16, glyph *TrueTypeGlyph, coordinates 
 		}
 	}
 
-	return result, nil
+	return result
 }
 
 func packedPoints(data []byte, limit int) ([]int, []byte, error) {
