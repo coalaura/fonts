@@ -68,6 +68,16 @@ def check_collection(source, target):
 	assert after.fonts[0].reader.tables["hmtx"].offset == after.fonts[1].reader.tables["hmtx"].offset, "shared hmtx was duplicated"
 
 
+def vertical_advance(font, glyph_set, name, glyph):
+	if "VVAR" not in font:
+		return glyph.height
+	# Older FontTools glyph readers do not apply VVAR; evaluate its store directly.
+	table = font["VVAR"].table
+	store = VarStoreInstancer(table.VarStore, font["fvar"].axes, glyph_set.location)
+	index = font.getGlyphID(name) if table.AdvHeightMap is None else table.AdvHeightMap.mapping[name]
+	return font["vmtx"].metrics[name][0] + store[index]
+
+
 def vertical_origin(font, glyph_set, name, glyph):
 	if "glyf" in font:
 		native, _ = glyph._getGlyphAndOffset()
@@ -103,7 +113,9 @@ def check_conversion(source, target):
 				assert max(abs(a - b) for a, b in zip(left.bounds, right.bounds)) < 3, (name, location, left.bounds, right.bounds)
 			assert abs(original.width - result.width) < 1, (name, location, original.width, result.width)
 			if "vmtx" in before:
-				assert abs(original.height - result.height) < 1, (name, location, original.height, result.height)
+				original_height = vertical_advance(before, originals, name, original)
+				result_height = vertical_advance(after, results, name, result)
+				assert abs(original_height - result_height) < 1, (name, location, original_height, result_height)
 				first = vertical_origin(before, originals, name, original)
 				second = vertical_origin(after, results, name, result)
 				assert abs(first - second) < 1, (name, location, first, second)
