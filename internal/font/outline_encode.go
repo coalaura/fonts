@@ -77,13 +77,9 @@ func (font *Font) installCFF(outlines []variableOutline, axes int) error {
 		return ErrLimit
 	}
 
-	var globalSubroutines []byte
-
-	if variable {
-		globalSubroutines, err = compactCFF2Programs(programs)
-		if err != nil {
-			return err
-		}
+	globalSubroutines, err := compactCFFPrograms(programs, variable)
+	if err != nil {
+		return err
 	}
 
 	charstrings, err := encodeCFFIndex(programs, variable)
@@ -212,7 +208,7 @@ func (font *Font) installCFF(outlines []variableOutline, axes int) error {
 		// INDEX uses four-byte offsets, so a one-element INDEX has 11 bytes
 		// of framing. Fixed-width DICT operands make offsets independent of
 		// their encoded magnitude.
-		charstringOffset := 4 + len(names) + 11 + topLength + len(stringIndex) + 2
+		charstringOffset := 4 + len(names) + 11 + topLength + len(stringIndex) + len(globalSubroutines)
 		charsetOffset := charstringOffset + len(charstrings)
 		privateOffset := charsetOffset + 1 + (len(outlines)-1)*2
 		arrayOffset := privateOffset
@@ -257,7 +253,7 @@ func (font *Font) installCFF(outlines []variableOutline, axes int) error {
 		data = append(data, names...)
 		data = append(data, topIndex...)
 		data = append(data, stringIndex...)
-		data = append(data, 0, 0)
+		data = append(data, globalSubroutines...)
 		data = append(data, charstrings...)
 		data = append(data, 0)
 
@@ -678,14 +674,40 @@ func encodeRegionStore(regions []Region, indices [][]uint16, axes int) []byte {
 	return result
 }
 
-func encodeGlyphVariations(variations []outlineVariation, deltas [][]Vector, points int) ([]byte, error) {
+func encodeGlyphVariations(variations []outlineVariation, deltas [][]Vector, points int, shared map[string]uint16) ([]byte, error) {
 	if len(variations) > 4095 {
 		return nil, ErrLimit
 	}
 
 	axes := len(variations[0].region)
 
-	headerSize := 4 + len(variations)*(4+axes*6)
+	headerSize := 4
+	flags := make([]uint16, len(variations))
+	peak := make([]byte, 0, axes*2)
+
+	for index, variation := range variations {
+		peak = appendVariationPeak(peak[:0], variation.region)
+		flags[index] = 0x2000
+		headerSize += 4
+
+		if sharedIndex, exists := shared[string(peak)]; exists {
+			flags[index] |= sharedIndex
+		} else {
+			flags[index] |= 0x8000
+			headerSize += axes * 2
+		}
+
+		for _, axis := range variation.region {
+			interiorPeak := axis.Peak != -1 && axis.Peak != 0 && axis.Peak != 1
+			if interiorPeak || axis.Start != min(0, axis.Peak) || axis.End != max(0, axis.Peak) {
+				flags[index] |= 0x4000
+				headerSize += axes * 4
+
+				break
+			}
+		}
+	}
+
 	if headerSize > 65535 {
 		return nil, ErrLimit
 	}
@@ -695,43 +717,39 @@ func encodeGlyphVariations(variations []outlineVariation, deltas [][]Vector, poi
 	binary.BigEndian.PutUint16(result[2:], uint16(headerSize))
 
 	offset := 4
+	values := make([]int16, points+4)
+	costs := make([]int, len(values)+1)
+	runs := make([]byte, len(values))
 
 	for index, variation := range variations {
 		start := len(result)
 		result = append(result, 0)
 
 		for axis := range 2 {
-			for first := 0; first < points+4; {
-				count := min(64, points+4-first)
-				result = append(result, 0x40|byte(count-1))
+			for point := range values {
+				var delta Vector
 
-				for point := first; point < first+count; point++ {
-					value := 0.0
-
-					if point < points {
-						value = deltas[index][point].X
-
-						if axis == 1 {
-							value = deltas[index][point].Y
-						}
-					} else {
-						value = variation.phantoms[point-points].X
-
-						if axis == 1 {
-							value = variation.phantoms[point-points].Y
-						}
-					}
-
-					value = math.Round(value)
-					if value < -32768 || value > 32767 {
-						return nil, fmt.Errorf("%w: gvar delta range", ErrUnsupported)
-					}
-
-					result = binary.BigEndian.AppendUint16(result, uint16(int16(value)))
+				if point < points {
+					delta = deltas[index][point]
+				} else {
+					delta = variation.phantoms[point-points]
 				}
 
-				first += count
+				value := delta.X
+
+				if axis == 1 {
+					value = delta.Y
+				}
+
+				value = math.Round(value)
+				if math.IsNaN(value) || value < -32768 || value > 32767 {
+					return nil, fmt.Errorf("%w: gvar delta range", ErrUnsupported)
+				}
+
+				values[point] = int16(value)
 			}
+
+			result = appendPackedDeltas(result, values, costs, runs)
 		}
 
 		if len(result)-start > 65535 {
@@ -739,11 +757,15 @@ func encodeGlyphVariations(variations []outlineVariation, deltas [][]Vector, poi
 		}
 
 		binary.BigEndian.PutUint16(result[offset:], uint16(len(result)-start))
-		binary.BigEndian.PutUint16(result[offset+2:], 0xe000)
+		binary.BigEndian.PutUint16(result[offset+2:], flags[index])
 
 		offset += 4
 
 		for field := range 3 {
+			if (field == 0 && flags[index]&0x8000 == 0) || (field > 0 && flags[index]&0x4000 == 0) {
+				continue
+			}
+
 			for _, axis := range variation.region {
 				value := axis.Peak
 
@@ -761,4 +783,98 @@ func encodeGlyphVariations(variations []outlineVariation, deltas [][]Vector, poi
 	}
 
 	return result, nil
+}
+
+func appendVariationPeak(destination []byte, region Region) []byte {
+	for _, axis := range region {
+		destination = binary.BigEndian.AppendUint16(destination, uint16(int16(math.Round(axis.Peak*16384))))
+	}
+
+	return destination
+}
+
+func sharedVariationPeaks(outlines []variableOutline) ([]byte, map[string]uint16) {
+	counts := make(map[string]int)
+	keys := make([]string, 0)
+	buffer := make([]byte, 0, 16)
+
+	for _, outline := range outlines {
+		for _, variation := range outline.variations {
+			buffer = appendVariationPeak(buffer[:0], variation.region)
+
+			key := string(buffer)
+			if counts[key] == 0 {
+				keys = append(keys, key)
+			}
+
+			counts[key]++
+		}
+	}
+
+	indices := make(map[string]uint16, min(len(keys), 4096))
+
+	var data []byte
+
+	for _, key := range keys {
+		if counts[key] > 1 && len(indices) < 4096 {
+			indices[key] = uint16(len(indices))
+			data = append(data, key...)
+		}
+	}
+
+	return data, indices
+}
+
+func appendPackedDeltas(destination []byte, values []int16, costs []int, runs []byte) []byte {
+	// Dynamic programming includes run headers in the cost, so isolated
+	// zeros and byte-sized values need not split an otherwise cheaper run.
+	costs[len(values)] = 0
+
+	for first := len(values) - 1; first >= 0; first-- {
+		costs[first] = math.MaxInt
+		width := 0
+
+		for count := 1; count <= 64 && first+count <= len(values); count++ {
+			value := values[first+count-1]
+			if value < -128 || value > 127 {
+				width = 2
+			} else if value != 0 {
+				width = max(width, 1)
+			}
+
+			cost := 1 + width*count + costs[first+count]
+			if cost < costs[first] {
+				costs[first] = cost
+				runs[first] = byte(count - 1)
+
+				switch width {
+				case 0:
+					runs[first] |= 0x80
+				case 2:
+					runs[first] |= 0x40
+				}
+			}
+		}
+	}
+
+	for first := 0; first < len(values); {
+		run := runs[first]
+		count := int(run&63) + 1
+
+		destination = append(destination, run)
+
+		if run&0x80 == 0 {
+			for _, value := range values[first : first+count] {
+				if run&0x40 != 0 {
+					destination = binary.BigEndian.AppendUint16(destination, uint16(value))
+				} else {
+					destination = append(destination, byte(value))
+				}
+			}
+		}
+
+		first += count
+	}
+
+	return destination
 }

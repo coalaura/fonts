@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -69,6 +70,68 @@ func TestBuiltCLI(t *testing.T) {
 	})
 
 	source := readCLIFile(t, filepath.Join("..", "..", "testdata", "source-serif-4", "SourceSerif4-Regular.ttf"))
+
+	t.Run("woff2 quality", func(t *testing.T) {
+		directory := t.TempDir()
+		input := filepath.Join(directory, "input.ttf")
+
+		writeCLIFile(t, input, source)
+
+		face := decodeCLIFile(t, input)
+		qualities := []int{0, 9, 11}
+
+		var levelNine []byte
+
+		for _, quality := range qualities {
+			outputDirectory := t.TempDir()
+			output := filepath.Join(outputDirectory, "input.woff2")
+
+			runCLI(t, binary, true, "convert", "--to", "woff2", "--woff2-quality", strconv.Itoa(quality), "--out-dir", outputDirectory, input)
+
+			expected, err := woff2.EncodeWithQuality(face, quality)
+			if err != nil || !bytes.Equal(readCLIFile(t, output), expected) {
+				t.Fatalf("quality %d not applied: %v", quality, err)
+			}
+
+			if quality == 9 {
+				levelNine = readCLIFile(t, output)
+			}
+		}
+
+		defaultOutput := filepath.Join(directory, "input.woff2")
+		runCLI(t, binary, true, "convert", "--to", "woff2", input)
+
+		if !bytes.Equal(readCLIFile(t, defaultOutput), levelNine) {
+			t.Fatal("default quality is not 9")
+		}
+
+		invalid := []string{"-1", "12", "invalid"}
+
+		for _, quality := range invalid {
+			outputDirectory := t.TempDir()
+			output := filepath.Join(outputDirectory, "input.woff2")
+
+			runCLI(t, binary, false, "convert", "--to", "woff2", "--woff2-quality", quality, "--out-dir", outputDirectory, input)
+
+			assertMissing(t, output)
+		}
+
+		formats := []string{"ttf", "otf"}
+
+		for _, format := range formats {
+			for _, quality := range qualities {
+				outputDirectory := t.TempDir()
+				output := filepath.Join(outputDirectory, "input."+format)
+
+				_, stderr := runCLI(t, binary, false, "convert", "--to", format, "--woff2-quality", strconv.Itoa(quality), "--out-dir", outputDirectory, input)
+				if !strings.Contains(stderr, "woff2-quality requires WOFF2") {
+					t.Fatalf("missing format validation: %s", stderr)
+				}
+
+				assertMissing(t, output)
+			}
+		}
+	})
 
 	t.Run("restrictive umask", func(t *testing.T) {
 		if runtime.GOOS == "windows" {

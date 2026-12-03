@@ -27,6 +27,15 @@ func convertCommand(ctx context.Context, command *cli.Command) error {
 		return fmt.Errorf("unsupported output format %q: expected ttf, otf or woff2", format)
 	}
 
+	quality := command.Int("woff2-quality")
+	if quality < 0 || quality > 11 {
+		return fmt.Errorf("woff2-quality must be between 0 and 11")
+	}
+
+	if command.IsSet("woff2-quality") && format != "woff2" {
+		return fmt.Errorf("woff2-quality requires WOFF2 output")
+	}
+
 	inputs := command.Args().Slice()
 	if len(inputs) == 0 {
 		return fmt.Errorf("convert requires at least one input file")
@@ -42,7 +51,7 @@ func convertCommand(ctx context.Context, command *cli.Command) error {
 		}
 
 		if err == nil {
-			err = convertFile(job, format, command.Bool("strict"), command.Root().ErrWriter)
+			err = convertFileWithQuality(job, format, command.Bool("strict"), command.Root().ErrWriter, quality)
 		}
 
 		if err != nil {
@@ -131,6 +140,10 @@ func planConversions(inputs []string, directory, format string) []conversion {
 }
 
 func convertFile(job conversion, format string, strict bool, stderr io.Writer) error {
+	return convertFileWithQuality(job, format, strict, stderr, 9)
+}
+
+func convertFileWithQuality(job conversion, format string, strict bool, stderr io.Writer, quality int) error {
 	input, err := os.Open(job.input)
 	if err != nil {
 		return err
@@ -203,7 +216,7 @@ func convertFile(job conversion, format string, strict bool, stderr io.Writer) e
 	var output []byte
 
 	if format == "woff2" {
-		output, err = woff2.Encode(font)
+		output, err = woff2.EncodeWithQuality(font, quality)
 	} else {
 		output, err = fonts.Encode(font)
 	}

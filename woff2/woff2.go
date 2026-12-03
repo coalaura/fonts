@@ -195,19 +195,30 @@ func DecodeCollection(data []byte) (*font.Collection, error) {
 }
 
 func Encode(value *font.Font) ([]byte, error) {
+	return EncodeWithQuality(value, 9)
+}
+
+// EncodeWithQuality encodes a font using Brotli quality 0 through 11 for
+// font data and metadata. Level 11 is slower but generally smaller.
+func EncodeWithQuality(value *font.Font, quality int) ([]byte, error) {
 	if value == nil {
 		return nil, font.ErrInvalid
 	}
 
-	return encodeFonts([]*font.Font{value}, false)
+	return encodeFonts([]*font.Font{value}, false, quality)
 }
 
 func EncodeCollection(value *font.Collection) ([]byte, error) {
+	return EncodeCollectionWithQuality(value, 9)
+}
+
+// EncodeCollectionWithQuality is EncodeWithQuality for a font collection.
+func EncodeCollectionWithQuality(value *font.Collection, quality int) ([]byte, error) {
 	if value == nil || len(value.Fonts) == 0 || len(value.Fonts) > 4096 {
 		return nil, font.ErrInvalid
 	}
 
-	return encodeFonts(value.Fonts, true)
+	return encodeFonts(value.Fonts, true, quality)
 }
 
 func parse(data []byte) (*container, error) {
@@ -424,10 +435,10 @@ func decompress(data []byte, size int) ([]byte, error) {
 	return result, nil
 }
 
-func compress(data []byte) ([]byte, error) {
+func compress(data []byte, quality int) ([]byte, error) {
 	var output bytes.Buffer
 
-	writer := brotli.NewWriterLevel(&output, 9)
+	writer := brotli.NewWriterLevel(&output, quality)
 
 	_, err := writer.Write(data)
 	if err != nil {
@@ -442,7 +453,11 @@ func compress(data []byte) ([]byte, error) {
 	return output.Bytes(), nil
 }
 
-func encodeFonts(fonts []*font.Font, collection bool) ([]byte, error) {
+func encodeFonts(fonts []*font.Font, collection bool, quality int) ([]byte, error) {
+	if quality < 0 || quality > 11 {
+		return nil, fmt.Errorf("%w: WOFF2 quality must be between 0 and 11", font.ErrInvalid)
+	}
+
 	entries := make([]tableEntry, 0, len(fonts)*20)
 	faces := make([]faceEntry, len(fonts))
 	sfntSize := 0
@@ -621,7 +636,7 @@ func encodeFonts(fonts []*font.Font, collection bool) ([]byte, error) {
 		}
 	}
 
-	compressed, err := compress(stream)
+	compressed, err := compress(stream, quality)
 	if err != nil {
 		return nil, err
 	}
@@ -649,7 +664,7 @@ func encodeFonts(fonts []*font.Font, collection bool) ([]byte, error) {
 
 	metadata, privateData := fonts[0].WOFFMetadata()
 	if len(metadata) > 0 {
-		compressed, err = compress(metadata)
+		compressed, err = compress(metadata, quality)
 		if err != nil {
 			return nil, err
 		}

@@ -95,7 +95,7 @@ func TestCFF2ProgramCompaction(t *testing.T) {
 	program := append([]byte{139, 139, 21}, bytes.Repeat([]byte{140, 139, 5}, 24000)...)
 	programs := [][]byte{program, program}
 
-	encoded, err := compactCFF2Programs(programs)
+	encoded, err := compactCFFPrograms(programs, true)
 	if err != nil {
 		t.Fatal(err)
 	}

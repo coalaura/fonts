@@ -34,7 +34,6 @@ type shapedGlyph struct {
 
 func TestIndependentReaders(t *testing.T) {
 	google := independentTool(t, "WOFF2_DECOMPRESS", "woff2_decompress")
-	ots := independentTool(t, "OTS_SANITIZE", "ots-sanitize")
 	harfbuzz := independentTool(t, "HB_SHAPE", "hb-shape")
 	python := independentTool(t, "PYTHON", "python3")
 
@@ -102,12 +101,15 @@ func TestIndependentReaders(t *testing.T) {
 					continue
 				}
 
-				command = exec.Command(ots, filename, filepath.Join(directory, "sanitized.ttf"))
+				t.Run(fmt.Sprintf("OTS-%x", flavor), func(t *testing.T) {
+					ots := independentTool(t, "OTS_SANITIZE", "ots-sanitize")
+					command := exec.Command(ots, filename, filepath.Join(directory, "sanitized.ttf"))
 
-				message, commandErr = command.CombinedOutput()
-				if commandErr != nil {
-					t.Errorf("flavor %x OTS: %v\n%s", flavor, commandErr, message)
-				}
+					message, commandErr := command.CombinedOutput()
+					if commandErr != nil {
+						t.Errorf("flavor %x OTS: %v\n%s", flavor, commandErr, message)
+					}
+				})
 
 				decoded := filepath.Join(directory, "font.ttf")
 				key := "fonts/" + strings.TrimPrefix(filepath.ToSlash(path), "testdata/")

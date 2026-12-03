@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 )
 
 type ConvertOptions struct {
@@ -465,6 +466,7 @@ func (font *Font) installTrueType(outlines []variableOutline, axes int, toleranc
 	glyf := make([]byte, 0, len(outlines)*100)
 	loca := make([]byte, (len(outlines)+1)*4)
 	variationBlocks := make([][]byte, len(outlines))
+	sharedPeaks, sharedIndices := sharedVariationPeaks(outlines)
 
 	var (
 		maxPoints    int
@@ -552,7 +554,7 @@ func (font *Font) installTrueType(outlines []variableOutline, axes int, toleranc
 		maxContours = max(maxContours, len(glyph.EndPoints))
 
 		if len(outline.variations) > 0 {
-			variationBlocks[index], err = encodeGlyphVariations(outline.variations, converted.deltas, len(glyph.Points))
+			variationBlocks[index], err = encodeGlyphVariations(outline.variations, converted.deltas, len(glyph.Points), sharedIndices)
 			if err != nil {
 				return err
 			}
@@ -582,7 +584,9 @@ func (font *Font) installTrueType(outlines []variableOutline, axes int, toleranc
 	binary.BigEndian.PutUint16(head[42:], uint16(globalBounds.YMax))
 
 	if axes > 0 {
-		size := 20 + (len(outlines)+1)*4
+		sharedOffset := 20 + (len(outlines)+1)*4
+		dataOffset := sharedOffset + len(sharedPeaks)
+		size := dataOffset
 
 		for _, block := range variationBlocks {
 			size += len(block)
@@ -595,16 +599,18 @@ func (font *Font) installTrueType(outlines []variableOutline, axes int, toleranc
 		gvar := make([]byte, size)
 		binary.BigEndian.PutUint32(gvar, 0x10000)
 		binary.BigEndian.PutUint16(gvar[4:], uint16(axes))
-		binary.BigEndian.PutUint32(gvar[8:], uint32(20+(len(outlines)+1)*4))
+		binary.BigEndian.PutUint16(gvar[6:], uint16(len(sharedIndices)))
+		binary.BigEndian.PutUint32(gvar[8:], uint32(sharedOffset))
 		binary.BigEndian.PutUint16(gvar[12:], uint16(len(outlines)))
 		binary.BigEndian.PutUint16(gvar[14:], 1)
-		binary.BigEndian.PutUint32(gvar[16:], uint32(20+(len(outlines)+1)*4))
+		binary.BigEndian.PutUint32(gvar[16:], uint32(dataOffset))
+		copy(gvar[sharedOffset:], sharedPeaks)
 
 		offset := 0
 
 		for index, block := range variationBlocks {
 			binary.BigEndian.PutUint32(gvar[20+index*4:], uint32(offset))
-			copy(gvar[20+(len(outlines)+1)*4+offset:], block)
+			copy(gvar[dataOffset+offset:], block)
 			offset += len(block)
 		}
 
@@ -637,6 +643,7 @@ func quadratize(outline variableOutline, tolerance float64) (*quadraticOutline, 
 
 	current := make([]Vector, len(outline.variations)+1)
 	points := make([][4]Vector, len(current))
+	boundaryScalars := curveBoundaryScalars(outline.variations)
 	open := false
 
 	for index, segment := range outline.outline.Segments {
@@ -666,7 +673,7 @@ func quadratize(outline variableOutline, tolerance float64) (*quadraticOutline, 
 
 			appendQuadraticPoint(result, current, true)
 		case CurveTo:
-			err := approximateCurve(result, points, tolerance, 0)
+			err := approximateCurve(result, points, boundaryScalars, tolerance, 0)
 			if err != nil {
 				return nil, err
 			}
@@ -691,20 +698,38 @@ func quadratize(outline variableOutline, tolerance float64) (*quadraticOutline, 
 	return result, nil
 }
 
-func approximateCurve(result *quadraticOutline, curves [][4]Vector, tolerance float64, depth int) error {
+func approximateCurve(result *quadraticOutline, curves [][4]Vector, boundaryScalars [][]float64, tolerance float64, depth int) error {
 	if depth > 16 || len(result.points) > 65532 {
 		return ErrLimit
 	}
 
-	controls := make([]Vector, len(curves))
+	storage := make([]Vector, 2*len(curves))
+	controls := storage[:len(curves)]
+	errors := storage[len(curves):]
 	errorBound := 0.0
 
 	for index, curve := range curves {
 		control := scaleVector(subtractVector(scaleVector(addVector(curve[1], curve[2]), 3), addVector(curve[0], curve[3])), 0.25)
 		controls[index] = control
 
-		elevated := quadratic(curve[0], control, curve[3])
-		errorBound += max(vectorLength(subtractVector(curve[1], elevated.Points[0])), vectorLength(subtractVector(curve[2], elevated.Points[1])))
+		// The difference is D*t*(1-t)*(1-2*t)/2, whose maximum
+		// magnitude is |D|/(12*sqrt(3)), before coordinate rounding.
+		errors[index] = addVector(subtractVector(curve[3], curve[0]), scaleVector(subtractVector(curve[1], curve[2]), 3))
+		errorBound += vectorLength(errors[index]) / (12 * math.Sqrt(3))
+	}
+
+	if boundaryScalars != nil {
+		errorBound = 0
+
+		for _, scalars := range boundaryScalars {
+			difference := errors[0]
+
+			for index, scalar := range scalars {
+				difference = addVector(difference, scaleVector(errors[index+1], scalar))
+			}
+
+			errorBound = max(errorBound, vectorLength(difference)/(12*math.Sqrt(3)))
+		}
 	}
 
 	if errorBound <= tolerance {
@@ -735,12 +760,59 @@ func approximateCurve(result *quadraticOutline, curves [][4]Vector, tolerance fl
 		right[index] = [4]Vector{middle, fifth, third, curve[3]}
 	}
 
-	err := approximateCurve(result, left, tolerance, depth+1)
+	err := approximateCurve(result, left, boundaryScalars, tolerance, depth+1)
 	if err != nil {
 		return err
 	}
 
-	return approximateCurve(result, right, tolerance, depth+1)
+	return approximateCurve(result, right, boundaryScalars, tolerance, depth+1)
+}
+
+func curveBoundaryScalars(variations []outlineVariation) [][]float64 {
+	if len(variations) == 0 {
+		return nil
+	}
+
+	boundaries := make([]float64, 0, 3+3*len(variations))
+	boundaries = append(boundaries, -1, 0, 1)
+
+	for _, variation := range variations {
+		if len(variation.region) != 1 {
+			return nil
+		}
+
+		axis := variation.region[0]
+		if axis.Peak == 0 {
+			continue
+		}
+
+		// Interior endpoint peaks jump from zero to one. Use the triangle
+		// bound for these and malformed/non-tent regions instead.
+		if axis.Start > axis.Peak || axis.Peak > axis.End || (axis.Start < 0 && axis.End > 0) || (axis.Start == axis.Peak && axis.Start != -1) || (axis.End == axis.Peak && axis.End != 1) {
+			return nil
+		}
+
+		boundaries = append(boundaries, axis.Start, axis.Peak, axis.End)
+	}
+
+	slices.Sort(boundaries)
+	boundaries = slices.Compact(boundaries)
+
+	// Between region boundaries the error vector is affine in the axis
+	// coordinate; its norm is convex, so a maximum occurs at a boundary.
+	result := make([][]float64, len(boundaries))
+	storage := make([]float64, len(boundaries)*len(variations))
+
+	for index, boundary := range boundaries {
+		result[index] = storage[index*len(variations) : (index+1)*len(variations)]
+		coordinate := []float64{boundary}
+
+		for variant, variation := range variations {
+			result[index][variant] = variation.region.Scalar(coordinate)
+		}
+	}
+
+	return result
 }
 
 func appendQuadraticPoint(result *quadraticOutline, values []Vector, onCurve bool) {

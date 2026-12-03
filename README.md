@@ -32,7 +32,7 @@ Download a prebuilt signed binary for Linux, macOS or Windows (`amd64` and `arm6
 ## CLI Usage
 
 ```sh
-fonts convert --to <ttf|otf|woff2> [--out-dir DIR] [--strict] FILE...
+fonts convert --to <ttf|otf|woff2> [--out-dir DIR] [--woff2-quality N] [--strict] FILE...
 ```
 
 ### Examples
@@ -61,6 +61,7 @@ fonts convert --to woff2 --strict SourceSerif4-Regular.ttf
 | --- | --- |
 | `--to FORMAT` | Required. Output format: `ttf`, `otf` or `woff2`. |
 | `--out-dir DIR` | Output directory. Defaults to each input file's directory. |
+| `--woff2-quality N` | WOFF2-only Brotli level `0`-`11`, default `9`. Level `11` is the slower, smaller option. |
 | `--strict` | Reject reported conversion losses and geometric approximations. |
 | `--version` | Print the CLI version. |
 | `--help` | Show help for the CLI or a subcommand. |
@@ -123,6 +124,8 @@ func main() {
 ### Decoding, Converting and Encoding
 
 `fonts.Decode` and `fonts.Read` automatically detect TrueType, OpenType CFF/CFF2 and WOFF 2.0 inputs. Use `ttf.Encode`, `otf.Encode` or `woff2.Encode` for format-specific encoding or `fonts.Encode` to write an uncompressed SFNT preserving the font's current flavor.
+
+`woff2.EncodeWithQuality(face, quality)` and `woff2.EncodeCollectionWithQuality(collection, quality)` accept Brotli levels `0`-`11` for both font data and metadata. The existing encoding APIs use level `9`; level `11` is slower and generally smaller. Invalid levels return `ErrInvalid`.
 
 ```go
 package main
