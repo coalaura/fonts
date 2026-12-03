@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/coalaura/fonts"
 )
 
 func TestFilesystemPublication(t *testing.T) {
@@ -62,6 +64,79 @@ func TestFilesystemPublication(t *testing.T) {
 
 	writeCLIFile(t, upper, source)
 	writeCLIFile(t, lower, readCLIFile(t, filepath.Join("..", "..", "testdata", "source-serif-4", "SourceSerif4-Regular.otf")))
+
+	t.Run("invalid output name", func(t *testing.T) {
+		unsigned, err := fonts.Encode(decodeCLIFile(t, upper))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		longInput := filepath.Join(inputs, strings.Repeat("x", 250)+".ttf")
+		goodInput := filepath.Join(inputs, "good.ttf")
+
+		writeCLIFile(t, longInput, unsigned)
+		writeCLIFile(t, goodInput, unsigned)
+
+		orders := []string{"invalid first", "invalid last"}
+
+		for _, order := range orders {
+			t.Run(order, func(t *testing.T) {
+				output := filepath.Join(directory, order)
+
+				first := longInput
+				second := goodInput
+
+				if order == "invalid last" {
+					first = goodInput
+					second = longInput
+				}
+
+				_, stderr := runCLI(t, binary, false, "convert", "--to", "woff2", "--out-dir", output, first, second)
+				if !strings.Contains(stderr, longInput) || strings.Contains(stderr, goodInput) || !strings.Contains(stderr, "1 input(s) failed") {
+					t.Fatalf("only the invalid output name must fail: %s", stderr)
+				}
+
+				decodeCLIFile(t, filepath.Join(output, "good.woff2"))
+				assertDirectoryEntries(t, output, "good.woff2")
+			})
+		}
+
+		t.Run("case collisions after invalid name", func(t *testing.T) {
+			output := filepath.Join(directory, "invalid-case")
+			_, stderr := runCLI(t, binary, false, "convert", "--to", "woff2", "--out-dir", output, longInput, upper, lower)
+
+			if insensitive {
+				if strings.Count(stderr, "duplicate batch destination") != 2 || !strings.Contains(stderr, "3 input(s) failed") {
+					t.Fatalf("case collisions must still be detected: %s", stderr)
+				}
+
+				assertDirectoryEntries(t, output)
+			} else {
+				if !strings.Contains(stderr, "1 input(s) failed") {
+					t.Fatalf("only the invalid output name must fail: %s", stderr)
+				}
+
+				decodeCLIFile(t, filepath.Join(output, "Foo.woff2"))
+				decodeCLIFile(t, filepath.Join(output, "foo.woff2"))
+
+				assertDirectoryEntries(t, output, "Foo.woff2", "foo.woff2")
+			}
+		})
+	})
+
+	t.Run("unavailable output directory", func(t *testing.T) {
+		output := filepath.Join(directory, "blocked-directory")
+		writeCLIFile(t, output, source)
+
+		_, stderr := runCLI(t, binary, false, "convert", "--to", "woff2", "--out-dir", output, upper, lower)
+		if !strings.Contains(stderr, upper) || !strings.Contains(stderr, lower) || !strings.Contains(stderr, "2 input(s) failed") {
+			t.Fatalf("both inputs must fail for an unavailable directory: %s", stderr)
+		}
+
+		if !bytes.Equal(source, readCLIFile(t, output)) {
+			t.Fatal("blocking file changed")
+		}
+	})
 
 	t.Run("case collisions", func(t *testing.T) {
 		output := filepath.Join(directory, "case")

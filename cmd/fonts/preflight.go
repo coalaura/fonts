@@ -100,7 +100,9 @@ func checkDestinationNames(jobs []conversion, directory *batchDirectory) error {
 		}
 
 		if createErr != nil {
-			return createErr
+			jobs[index].err = createErr
+
+			continue
 		}
 
 		_, writeErr := file.WriteString(strconv.Itoa(index))
