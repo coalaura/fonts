@@ -2,6 +2,7 @@ package font
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"math"
 )
@@ -10,6 +11,8 @@ type ConvertOptions struct {
 	// Tolerance is the maximum cubic-to-quadratic approximation error in font
 	// units, before integer quantization. Zero selects 0.25 font units.
 	Tolerance float64
+	// Strict rejects any reported information loss or geometric approximation.
+	Strict bool
 }
 
 type ConversionReport struct {
@@ -18,6 +21,7 @@ type ConversionReport struct {
 	DroppedTables          []Tag
 	HintsRemoved           bool
 	GlyphNamesRegenerated  bool
+	Losses                 []string
 }
 
 type quadraticOutline struct {
@@ -32,6 +36,15 @@ type quadraticOutline struct {
 // conversion removes native hints and reports geometric approximation and
 // quantization separately. It never silently freezes a variable font.
 func (font *Font) Convert(flavor Flavor, options ConvertOptions) (*Font, *ConversionReport, error) {
+	result, report, err := font.convert(flavor, options)
+	if errors.Is(err, ErrUnsupported) {
+		return nil, report, fmt.Errorf("%w: %w", ErrUnrepresentable, err)
+	}
+
+	return result, report, err
+}
+
+func (font *Font) convert(flavor Flavor, options ConvertOptions) (*Font, *ConversionReport, error) {
 	if flavor != TrueType && flavor != CFF {
 		return nil, nil, fmt.Errorf("%w: target flavor", ErrUnsupported)
 	}
@@ -45,6 +58,10 @@ func (font *Font) Convert(flavor Flavor, options ConvertOptions) (*Font, *Conver
 		return nil, nil, err
 	}
 
+	if !font.HasTable("glyf") && !font.HasTable("CFF ") && !font.HasTable("CFF2") {
+		return nil, nil, fmt.Errorf("%w: bitmap-only font has no convertible outlines", ErrUnrepresentable)
+	}
+
 	tolerance := options.Tolerance
 	if tolerance == 0 {
 		tolerance = 0.25
@@ -56,14 +73,6 @@ func (font *Font) Convert(flavor Flavor, options ConvertOptions) (*Font, *Conver
 
 	if font.HasTable("VARC") {
 		return nil, nil, fmt.Errorf("%w: VARC outline conversion", ErrUnsupported)
-	}
-
-	if font.IsVariable() && font.HasTable("vmtx") {
-		return nil, nil, fmt.Errorf("%w: cross-outline variable vertical origins", ErrUnsupported)
-	}
-
-	if font.flavor == TrueType && font.IsVariable() && !font.HasTable("HVAR") {
-		return nil, nil, fmt.Errorf("%w: variable TrueType conversion currently requires HVAR", ErrUnsupported)
 	}
 
 	variations, err := font.Variations()
@@ -92,6 +101,21 @@ func (font *Font) Convert(flavor Flavor, options ConvertOptions) (*Font, *Conver
 		}
 	}
 
+	metricTags := []Tag{"HVAR", "VVAR"}
+
+	for _, tag := range metricTags {
+		store, storeErr := font.metricStore(tag)
+		if storeErr != nil {
+			return nil, nil, storeErr
+		}
+
+		if store != nil {
+			for _, region := range store.regions {
+				regions = appendRegion(regions, region)
+			}
+		}
+	}
+
 	for _, region := range regions {
 		if len(region) != len(variations.Axes) {
 			return nil, nil, fmt.Errorf("%w: outline variation axis count", ErrInvalid)
@@ -107,10 +131,28 @@ func (font *Font) Convert(flavor Flavor, options ConvertOptions) (*Font, *Conver
 		}
 
 		outlines[index] = *outline
+		reverseOutline(&outlines[index].outline)
+
+		for variation := range outlines[index].variations {
+			reversed := Outline{Segments: outlines[index].variations[variation].deltas}
+			reverseOutline(&reversed)
+			outlines[index].variations[variation].deltas = reversed.Segments
+		}
 	}
 
 	result := font.Clone()
-	report := &ConversionReport{HintsRemoved: true}
+	report := &ConversionReport{}
+
+	report.HintsRemoved, err = font.hasNativeHints()
+	if err != nil {
+		return nil, nil, err
+	}
+
+	glyphNames, err := font.GlyphNames()
+	if err != nil {
+		return nil, nil, err
+	}
+
 	result.flavor = flavor
 	maximumRegions := 0
 
@@ -119,17 +161,32 @@ func (font *Font) Convert(flavor Flavor, options ConvertOptions) (*Font, *Conver
 	}
 
 	if flavor == CFF {
+		if font.IsVariable() && !font.HasTable("HVAR") {
+			result.tables["HVAR"], err = encodeMetricVariations(font, outlines, len(variations.Axes), false)
+			if err != nil {
+				return nil, nil, err
+			}
+		}
+
 		if font.HasTable("vmtx") {
 			result.tables["VORG"], err = font.verticalOrigins()
 			if err != nil {
 				return nil, nil, err
+			}
+
+			verticalVariations := font.tables["VVAR"]
+			if font.IsVariable() && (len(verticalVariations) < 24 || binary.BigEndian.Uint32(verticalVariations[20:]) == 0) {
+				result.tables["VVAR"], err = encodeMetricVariations(font, outlines, len(variations.Axes), true)
+				if err != nil {
+					return nil, nil, err
+				}
 			}
 		}
 
 		err = result.installCFF(outlines, len(variations.Axes))
 
 		report.CoordinateQuantization = math.Sqrt(0.5) * float64(maximumRegions+1) / 65536
-		report.GlyphNamesRegenerated = !font.IsVariable()
+		report.GlyphNamesRegenerated = !font.IsVariable() && len(glyphNames) == 0
 	} else {
 		err = result.installTrueType(outlines, len(variations.Axes), tolerance)
 
@@ -143,6 +200,19 @@ func (font *Font) Convert(flavor Flavor, options ConvertOptions) (*Font, *Conver
 		return nil, nil, err
 	}
 
+	approximate, quantized, err := encodingLoss(outlines, flavor, tolerance)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	if !approximate {
+		report.OutlineApproximation = 0
+	}
+
+	if !quantized {
+		report.CoordinateQuantization = 0
+	}
+
 	drop := []Tag{"DSIG", "fpgm", "prep", "cvt ", "cvar", "gasp", "LTSH", "hdmx", "VDMX"}
 
 	if flavor == CFF {
@@ -152,14 +222,20 @@ func (font *Font) Convert(flavor Flavor, options ConvertOptions) (*Font, *Conver
 	}
 
 	for _, tag := range drop {
-		if result.HasTable(tag) {
+		if font.HasTable(tag) {
 			report.DroppedTables = append(report.DroppedTables, tag)
 			delete(result.tables, tag)
 		}
 	}
 
 	post := result.tables["post"]
-	if len(post) >= 32 {
+
+	if len(glyphNames) > 0 && (flavor == TrueType || font.IsVariable()) {
+		err = result.installGlyphNames(glyphNames)
+		if err != nil {
+			return nil, nil, err
+		}
+	} else if len(post) >= 32 {
 		result.tables["post"] = append([]byte(nil), post[:32]...)
 		binary.BigEndian.PutUint32(result.tables["post"], 0x30000)
 	}
@@ -174,16 +250,17 @@ func (font *Font) Convert(flavor Flavor, options ConvertOptions) (*Font, *Conver
 		return nil, nil, err
 	}
 
+	font.recordLosses(result, report)
+
+	if options.Strict && len(report.Losses) > 0 {
+		return nil, report, ErrLossyConversion
+	}
+
 	return result, report, nil
 }
 
 func (font *Font) gvarRegions() ([]Region, error) {
 	regions := make([]Region, 0, 16)
-
-	metrics, err := font.Metrics(false)
-	if err != nil {
-		return nil, err
-	}
 
 	for glyphID := range font.GlyphCount() {
 		glyph, err := font.TrueTypeGlyph(uint16(glyphID))
@@ -197,28 +274,12 @@ func (font *Font) gvarRegions() ([]Region, error) {
 			count = len(glyph.Components)
 		}
 
-		if count > 0 && glyph.Bounds.XMin != metrics[glyphID].Bearing {
-			return nil, fmt.Errorf("%w: cross-outline nonzero TrueType horizontal origin", ErrUnsupported)
-		}
-
 		tuples, err := font.glyphTuples(uint16(glyphID), count+4)
 		if err != nil {
 			return nil, err
 		}
 
 		for _, tuple := range tuples {
-			for index, delta := range tuple.deltas {
-				point := index
-
-				if tuple.points != nil {
-					point = tuple.points[index]
-				}
-
-				if point == count && delta.X != 0 {
-					return nil, fmt.Errorf("%w: cross-outline variable TrueType horizontal origin", ErrUnsupported)
-				}
-			}
-
 			regions = appendRegion(regions, tuple.region)
 		}
 
@@ -281,6 +342,23 @@ func (font *Font) variableOutline(glyph uint16, cff *cffFont, regions []Region) 
 		return nil, err
 	}
 
+	origin := 0.0
+
+	if cff == nil {
+		metrics, metricErr := font.Metrics(false)
+		if metricErr != nil {
+			return nil, metricErr
+		}
+
+		native, glyphErr := font.TrueTypeGlyph(glyph)
+		if glyphErr != nil {
+			return nil, glyphErr
+		}
+
+		origin = float64(native.Bounds.XMin) - float64(metrics[glyph].Bearing)
+		translateOutline(base, Vector{X: -origin})
+	}
+
 	result := &variableOutline{outline: *base, variations: make([]outlineVariation, 0, len(regions))}
 
 	for index, region := range regions {
@@ -303,6 +381,19 @@ func (font *Font) variableOutline(glyph uint16, cff *cffFont, regions []Region) 
 			return nil, err
 		}
 
+		phantoms, phantomErr := font.metricDeltas(glyph, region)
+		if phantomErr != nil {
+			return nil, phantomErr
+		}
+
+		if cff == nil {
+			translateOutline(varied, Vector{X: -origin - phantoms[0].X})
+		}
+
+		// Converted glyph coordinates use the horizontal origin as zero.
+		phantoms[1].X -= phantoms[0].X
+		phantoms[0].X = 0
+
 		if len(varied.Segments) != len(base.Segments) {
 			return nil, fmt.Errorf("%w: variable outline topology", ErrUnsupported)
 		}
@@ -323,8 +414,8 @@ func (font *Font) variableOutline(glyph uint16, cff *cffFont, regions []Region) 
 			}
 		}
 
-		if nonzero {
-			result.variations = append(result.variations, outlineVariation{region: region, deltas: varied.Segments})
+		if nonzero || phantoms != [4]Vector{} {
+			result.variations = append(result.variations, outlineVariation{region: region, deltas: varied.Segments, phantoms: phantoms})
 		}
 	}
 
@@ -512,6 +603,10 @@ func (font *Font) installTrueType(outlines []variableOutline, axes int, toleranc
 	err = font.SetMetrics(false, metrics)
 	if err != nil {
 		return err
+	}
+
+	if axes > 0 {
+		binary.BigEndian.PutUint16(head[16:], binary.BigEndian.Uint16(head[16:])|2)
 	}
 
 	if len(vertical) > 0 {

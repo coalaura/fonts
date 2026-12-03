@@ -83,6 +83,7 @@ func (font *Font) SetMetrics(vertical bool, metrics []Metric) error {
 	var (
 		hasOutlines bool
 		cff         *cffFont
+		weights     []float64
 	)
 
 	if font.flavor == CFF {
@@ -91,6 +92,10 @@ func (font *Font) SetMetrics(vertical bool, metrics []Metric) error {
 		cff, err = font.cff()
 		if err != nil {
 			return err
+		}
+
+		if cff.store != nil {
+			weights = make([]float64, len(cff.store.regions))
 		}
 	}
 
@@ -113,7 +118,7 @@ func (font *Font) SetMetrics(vertical bool, metrics []Metric) error {
 			bounds = glyph.Bounds
 			nonempty = len(glyph.Points) > 0 || len(glyph.Components) > 0
 		} else {
-			outline, err := cff.outline(uint16(index), nil, 0)
+			outline, err := cff.outline(uint16(index), weights, 0)
 			if err != nil {
 				return err
 			}

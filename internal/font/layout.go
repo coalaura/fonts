@@ -11,6 +11,7 @@ type Layout struct {
 	Lookups  []Lookup
 	// FeatureVariations is the unmodified OpenType FeatureVariations structure.
 	FeatureVariations []byte
+	VariationRecords  []FeatureVariation
 }
 
 type Script struct {
@@ -36,6 +37,7 @@ type Lookup struct {
 	Flags            uint16
 	SubtableOffsets  []uint32
 	MarkFilteringSet uint16
+	Bodies           []LayoutBody
 }
 
 // Layout reads script, language, feature and lookup wiring from GSUB or GPOS.
@@ -187,13 +189,34 @@ func (font *Font) Layout(tag Tag) (*Layout, error) {
 			return nil, fmt.Errorf("%w: layout feature variations header", ErrInvalid)
 		}
 
-		offset := int(binary.BigEndian.Uint32(data[10:]))
+		offset := BoundedUint32(data[10:])
 		if offset > 0 {
 			if offset > len(data)-8 {
 				return nil, fmt.Errorf("%w: feature variations offset", ErrInvalid)
 			}
 
 			result.FeatureVariations = append([]byte(nil), data[offset:]...)
+		}
+	}
+
+	for index := range result.Lookups {
+		lookup := &result.Lookups[index]
+		lookup.Bodies = make([]LayoutBody, len(lookup.SubtableOffsets))
+
+		for subtable, offset := range lookup.SubtableOffsets {
+			body, bodyErr := readLayoutBody(data, tag, lookup.Type, int(offset))
+			if bodyErr != nil {
+				return nil, bodyErr
+			}
+
+			lookup.Bodies[subtable] = body
+		}
+	}
+
+	if len(result.FeatureVariations) > 0 {
+		result.VariationRecords, err = readFeatureVariations(result.FeatureVariations, featureCount, lookupCount)
+		if err != nil {
+			return nil, err
 		}
 	}
 

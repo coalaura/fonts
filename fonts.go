@@ -20,6 +20,9 @@ const (
 	LineTo    = font.LineTo
 	CurveTo   = font.CurveTo
 	ClosePath = font.ClosePath
+	Upright   = font.Upright
+	Italic    = font.Italic
+	Oblique   = font.Oblique
 )
 
 type Font = font.Font
@@ -46,6 +49,11 @@ type Script = font.Script
 type Language = font.Language
 type Feature = font.Feature
 type Lookup = font.Lookup
+type LayoutBody = font.LayoutBody
+type LayoutField = font.LayoutField
+type FeatureCondition = font.FeatureCondition
+type FeatureSubstitution = font.FeatureSubstitution
+type FeatureVariation = font.FeatureVariation
 type PathOp = font.PathOp
 type Vector = font.Vector
 type Segment = font.Segment
@@ -54,6 +62,8 @@ type OutlineBounds = font.OutlineBounds
 type ConvertOptions = font.ConvertOptions
 type ConversionReport = font.ConversionReport
 type FontSpec = font.FontSpec
+type Info = font.Info
+type FontStyle = font.FontStyle
 
 var (
 	ErrInvalid           = font.ErrInvalid
@@ -61,6 +71,8 @@ var (
 	ErrOutlineConversion = font.ErrOutlineConversion
 	ErrCollection        = font.ErrCollection
 	ErrLimit             = font.ErrLimit
+	ErrUnrepresentable   = font.ErrUnrepresentable
+	ErrLossyConversion   = font.ErrLossyConversion
 )
 
 // New creates an empty font. Required tables must be supplied before encoding.

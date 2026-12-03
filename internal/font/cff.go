@@ -24,6 +24,14 @@ type cffFont struct {
 	selection   []uint16
 	store       *variationStore
 	charset     []uint16
+	strings     [][]byte
+	cid         bool
+	metadata    bool
+}
+
+var cffExpertCharsets = [][]uint16{
+	{0, 1, 229, 230, 231, 232, 233, 234, 235, 236, 237, 238, 13, 14, 15, 99, 239, 240, 241, 242, 243, 244, 245, 246, 247, 248, 27, 28, 249, 250, 251, 252, 253, 254, 255, 256, 257, 258, 259, 260, 261, 262, 263, 264, 265, 266, 109, 110, 267, 268, 269, 270, 271, 272, 273, 274, 275, 276, 277, 278, 279, 280, 281, 282, 283, 284, 285, 286, 287, 288, 289, 290, 291, 292, 293, 294, 295, 296, 297, 298, 299, 300, 301, 302, 303, 304, 305, 306, 307, 308, 309, 310, 311, 312, 313, 314, 315, 316, 317, 318, 158, 155, 163, 319, 320, 321, 322, 323, 324, 325, 326, 150, 164, 169, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355, 356, 357, 358, 359, 360, 361, 362, 363, 364, 365, 366, 367, 368, 369, 370, 371, 372, 373, 374, 375, 376, 377, 378},
+	{0, 1, 231, 232, 235, 236, 237, 238, 13, 14, 15, 99, 239, 240, 241, 242, 243, 244, 245, 246, 247, 248, 27, 28, 249, 250, 251, 253, 254, 255, 256, 257, 258, 259, 260, 261, 262, 263, 264, 265, 266, 109, 110, 267, 268, 269, 270, 272, 300, 301, 302, 305, 314, 315, 158, 155, 163, 320, 321, 322, 323, 324, 325, 326, 150, 164, 169, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346},
 }
 
 func (font *Font) cff() (*cffFont, error) {
@@ -66,7 +74,7 @@ func (font *Font) cff() (*cffFont, error) {
 
 		dictionaryData = dictionaries[0]
 
-		_, offset, err = cffIndex(data, offset, false)
+		result.strings, offset, err = cffIndex(data, offset, false)
 		if err != nil {
 			return nil, err
 		}
@@ -92,6 +100,17 @@ func (font *Font) cff() (*cffFont, error) {
 	dictionary, err := parseCFFDictionary(dictionaryData)
 	if err != nil {
 		return nil, err
+	}
+
+	_, result.cid = dictionary[1230]
+
+	for operator := range dictionary {
+		switch operator {
+		case 5, 15, 16, 17, 18, 24, 1206, 1207, 1236, 1237:
+			// Outline, charset, variation and subroutine data are translated.
+		default:
+			result.metadata = true
+		}
 	}
 
 	if charstringType, exists := dictionary[1206]; exists && (len(charstringType) != 1 || charstringType[0] != 2) {
@@ -222,7 +241,7 @@ func cffIndex(data []byte, offset int, wide bool) ([][]byte, int, error) {
 	count := int(binary.BigEndian.Uint16(data[offset:]))
 
 	if wide {
-		count = int(binary.BigEndian.Uint32(data[offset:]))
+		count = BoundedUint32(data[offset:])
 	}
 
 	offset += width
@@ -247,12 +266,17 @@ func cffIndex(data []byte, offset int, wide bool) ([][]byte, int, error) {
 	objects := make([][]byte, count)
 
 	for index := 0; index <= count; index++ {
-		value := 0
+		var unsigned uint32
 
 		for _, next := range data[offset+index*size : offset+(index+1)*size] {
-			value = value<<8 | int(next)
+			unsigned = unsigned<<8 | uint32(next)
 		}
 
+		if unsigned == 0 || uint64(unsigned-1) > uint64(len(data)-start) {
+			return nil, 0, fmt.Errorf("%w: CFF INDEX object offset", ErrInvalid)
+		}
+
+		value := int(unsigned)
 		if value < 1 || value-1 > len(data)-start || (index == 0 && value != 1) || (index > 0 && value < previous) {
 			return nil, 0, fmt.Errorf("%w: CFF INDEX object offset", ErrInvalid)
 		}
@@ -482,7 +506,7 @@ func readFDSelect(data []byte, offset int, selection []uint16, fonts int) error 
 		count := int(binary.BigEndian.Uint16(data[offset:]))
 
 		if format == 4 {
-			count = int(binary.BigEndian.Uint32(data[offset:]))
+			count = BoundedUint32(data[offset:])
 		}
 
 		offset += width
@@ -498,8 +522,8 @@ func readFDSelect(data []byte, offset int, selection []uint16, fonts int) error 
 			selected := uint16(record[2])
 
 			if format == 4 {
-				first = int(binary.BigEndian.Uint32(record))
-				next = int(binary.BigEndian.Uint32(record[recordSize:]))
+				first = BoundedUint32(record)
+				next = BoundedUint32(record[recordSize:])
 				selected = binary.BigEndian.Uint16(record[4:])
 			}
 
@@ -540,8 +564,14 @@ func readCharset(data []byte, offset, count int) ([]uint16, error) {
 	}
 
 	if offset == 1 || offset == 2 {
-		// Expert charsets cannot be used with the deprecated seac operator.
-		return nil, nil
+		charset := cffExpertCharsets[offset-1]
+		if count > len(charset) {
+			return nil, fmt.Errorf("%w: CFF Expert charset size", ErrInvalid)
+		}
+
+		copy(result, charset[:count])
+
+		return result, nil
 	}
 
 	if offset < 0 || offset >= len(data) {

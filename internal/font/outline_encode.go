@@ -130,8 +130,17 @@ func (font *Font) installCFF(outlines []variableOutline, axes int) error {
 
 		strings := make([][]byte, len(outlines)-1)
 
+		glyphNames, glyphNameErr := font.GlyphNames()
+		if glyphNameErr != nil {
+			return glyphNameErr
+		}
+
 		for index := range strings {
 			strings[index] = strconv.AppendInt([]byte("gid"), int64(index+1), 10)
+
+			if len(glyphNames) == len(outlines) {
+				strings[index] = []byte(glyphNames[index+1])
+			}
 		}
 
 		stringIndex, indexErr := encodeCFFIndex(strings, false)
@@ -202,6 +211,56 @@ func (font *Font) installCFF(outlines []variableOutline, axes int) error {
 
 	binary.BigEndian.PutUint16(head[50:], 0)
 	binary.BigEndian.PutUint16(head[16:], binary.BigEndian.Uint16(head[16:])&^0x1e)
+
+	metrics, err = font.Metrics(false)
+	if err != nil {
+		return err
+	}
+
+	for index := range metrics {
+		metrics[index].Bearing = int16(math.Floor(outlines[index].outline.Bounds().MinX))
+	}
+
+	err = font.SetMetrics(false, metrics)
+	if err != nil {
+		return err
+	}
+
+	if font.HasTable("vmtx") {
+		vertical, metricErr := font.Metrics(true)
+		if metricErr != nil {
+			return metricErr
+		}
+
+		vorg := font.tables["VORG"]
+		if len(vorg) >= 8 {
+			count := int(binary.BigEndian.Uint16(vorg[6:]))
+			if count > (len(vorg)-8)/4 {
+				return ErrInvalid
+			}
+
+			for index := range vertical {
+				origin := int(int16(binary.BigEndian.Uint16(vorg[4:])))
+
+				for record := range count {
+					if int(binary.BigEndian.Uint16(vorg[8+record*4:])) == index {
+						origin = int(int16(binary.BigEndian.Uint16(vorg[10+record*4:])))
+
+						break
+					}
+				}
+
+				bearing := origin - int(math.Ceil(outlines[index].outline.Bounds().MaxY))
+				if bearing < -32768 || bearing > 32767 {
+					return ErrUnrepresentable
+				}
+
+				vertical[index].Bearing = int16(bearing)
+			}
+		}
+
+		return font.SetMetrics(true, vertical)
+	}
 
 	return nil
 }
@@ -507,6 +566,12 @@ func encodeGlyphVariations(variations []outlineVariation, deltas [][]Vector, poi
 
 						if axis == 1 {
 							value = deltas[index][point].Y
+						}
+					} else {
+						value = variation.phantoms[point-points].X
+
+						if axis == 1 {
+							value = variation.phantoms[point-points].Y
 						}
 					}
 

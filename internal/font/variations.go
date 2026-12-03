@@ -250,7 +250,7 @@ func parseVariationStore(data []byte) (*variationStore, error) {
 		return nil, fmt.Errorf("%w: item variation store", ErrInvalid)
 	}
 
-	regionOffset := int(binary.BigEndian.Uint32(data[2:]))
+	regionOffset := BoundedUint32(data[2:])
 	count := int(binary.BigEndian.Uint16(data[6:]))
 
 	if count > (len(data)-8)/4 || regionOffset > len(data)-4 || regionOffset < 8+count*4 {
@@ -280,7 +280,7 @@ func parseVariationStore(data []byte) (*variationStore, error) {
 	}
 
 	for index := range result.data {
-		position := int(binary.BigEndian.Uint32(data[8+index*4:]))
+		position := BoundedUint32(data[8+index*4:])
 		if position > len(data)-6 {
 			return nil, fmt.Errorf("%w: variation data offset", ErrInvalid)
 		}

@@ -38,8 +38,9 @@ type OutlineBounds struct {
 }
 
 type outlineVariation struct {
-	region Region
-	deltas []Segment
+	region   Region
+	deltas   []Segment
+	phantoms [4]Vector
 }
 
 type variableOutline struct {

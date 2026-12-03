@@ -326,7 +326,7 @@ func signed(flag, value int) int {
 }
 
 func transformGlyf(value *font.Font) ([]byte, error) {
-	if value.Flavor() != font.TrueType {
+	if value.Flavor() != font.TrueType || !value.HasTable("glyf") {
 		return nil, nil
 	}
 

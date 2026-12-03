@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math"
+	"strings"
 )
 
 // FontSpec describes a new static font. Glyph zero is the .notdef glyph.
@@ -13,6 +14,9 @@ type FontSpec struct {
 	UnitsPerEm uint16
 	Family     string
 	Style      string
+	// Weight and Width default to 400 (700 for a Bold style) and 5.
+	Weight     uint16
+	Width      uint16
 	Glyphs     []Outline
 	Advances   []uint16
 	Characters map[rune]uint16
@@ -53,9 +57,14 @@ func (font *Font) SetOutlines(outlines []Outline, options ConvertOptions) (*Conv
 	}
 
 	result := font.Clone()
-	report := &ConversionReport{HintsRemoved: true}
+	report := &ConversionReport{}
 
-	var err error
+	hinted, err := font.hasNativeHints()
+	if err != nil {
+		return nil, err
+	}
+
+	report.HintsRemoved = hinted
 
 	if font.flavor == TrueType {
 		err = result.installTrueType(values, 0, tolerance)
@@ -66,17 +75,36 @@ func (font *Font) SetOutlines(outlines []Outline, options ConvertOptions) (*Conv
 		err = result.installCFF(values, 0)
 
 		report.CoordinateQuantization = 1.0 / 65536
-		report.GlyphNamesRegenerated = true
+
+		names, nameErr := font.GlyphNames()
+		if nameErr != nil {
+			return nil, nameErr
+		}
+
+		report.GlyphNamesRegenerated = len(names) == 0
 	}
 
 	if err != nil {
 		return nil, err
 	}
 
+	approximate, quantized, err := encodingLoss(values, font.flavor, tolerance)
+	if err != nil {
+		return nil, err
+	}
+
+	if !approximate {
+		report.OutlineApproximation = 0
+	}
+
+	if !quantized {
+		report.CoordinateQuantization = 0
+	}
+
 	drop := []Tag{"DSIG", "fpgm", "prep", "cvt ", "cvar", "gasp", "LTSH", "hdmx", "VDMX"}
 
 	for _, tag := range drop {
-		if result.HasTable(tag) {
+		if font.HasTable(tag) {
 			report.DroppedTables = append(report.DroppedTables, tag)
 			delete(result.tables, tag)
 		}
@@ -90,6 +118,12 @@ func (font *Font) SetOutlines(outlines []Outline, options ConvertOptions) (*Conv
 	err = result.Validate()
 	if err != nil {
 		return nil, err
+	}
+
+	font.recordLosses(result, report)
+
+	if options.Strict && len(report.Losses) > 0 {
+		return report, ErrLossyConversion
 	}
 
 	*font = *result
@@ -191,13 +225,21 @@ func Create(spec FontSpec) (*Font, *ConversionReport, error) {
 		return nil, nil, err
 	}
 
-	for character := range spec.Characters {
-		first := binary.BigEndian.Uint16(os2[64:])
-		last := binary.BigEndian.Uint16(os2[66:])
-		code := uint16(min(character, 65535))
+	if spec.Weight == 0 {
+		spec.Weight = 400
 
-		binary.BigEndian.PutUint16(os2[64:], min(first, code))
-		binary.BigEndian.PutUint16(os2[66:], max(last, code))
+		if strings.Contains(strings.ToLower(spec.Style), "bold") {
+			spec.Weight = 700
+		}
+	}
+
+	if spec.Width == 0 {
+		spec.Width = 5
+	}
+
+	err = font.SetInfo(Info{Family: spec.Family, Subfamily: spec.Style, Weight: spec.Weight, Width: spec.Width, Style: inferredStyle(spec.Style)})
+	if err != nil {
+		return nil, nil, err
 	}
 
 	report, err := font.SetOutlines(spec.Glyphs, spec.Conversion)

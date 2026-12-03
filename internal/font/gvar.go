@@ -23,8 +23,8 @@ func (font *Font) glyphTuples(glyphID uint16, pointCount int) ([]glyphTuple, err
 
 	axes := int(binary.BigEndian.Uint16(data[4:]))
 	sharedCount := int(binary.BigEndian.Uint16(data[6:]))
-	sharedOffset := int(binary.BigEndian.Uint32(data[8:]))
-	dataOffset := int(binary.BigEndian.Uint32(data[16:]))
+	sharedOffset := BoundedUint32(data[8:])
+	dataOffset := BoundedUint32(data[16:])
 
 	if axes < 1 || axes > 256 || sharedOffset > len(data) || sharedCount > (len(data)-sharedOffset)/(axes*2) || dataOffset > len(data) {
 		return nil, fmt.Errorf("%w: gvar shared tuples", ErrInvalid)
@@ -45,8 +45,8 @@ func (font *Font) glyphTuples(glyphID uint16, pointCount int) ([]glyphTuple, err
 	end := int(binary.BigEndian.Uint16(data[offset+2:])) * 2
 
 	if width == 4 {
-		start = int(binary.BigEndian.Uint32(data[offset:]))
-		end = int(binary.BigEndian.Uint32(data[offset+4:]))
+		start = BoundedUint32(data[offset:])
+		end = BoundedUint32(data[offset+4:])
 	}
 
 	if start > end || end > len(data)-dataOffset {

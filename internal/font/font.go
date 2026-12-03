@@ -53,6 +53,8 @@ var (
 	ErrOutlineConversion = errors.New("fonts: outline conversion required")
 	ErrCollection        = errors.New("fonts: collection requires DecodeCollection")
 	ErrLimit             = errors.New("fonts: resource limit exceeded")
+	ErrUnrepresentable   = errors.New("fonts: conversion is not representable")
+	ErrLossyConversion   = errors.New("fonts: strict conversion would lose information")
 )
 
 func (font *Font) Flavor() Flavor {
@@ -199,8 +201,16 @@ func (font *Font) Validate() error {
 	}
 
 	if font.flavor == TrueType {
-		if font.HasTable("CFF ") || font.HasTable("CFF2") || !font.HasTable("glyf") {
+		if font.HasTable("CFF ") || font.HasTable("CFF2") {
 			return fmt.Errorf("%w: inconsistent TrueType outline tables", ErrInvalid)
+		}
+
+		if !font.HasTable("glyf") {
+			if font.HasTable("CBDT") && font.HasTable("CBLC") || font.HasTable("EBDT") && font.HasTable("EBLC") || font.HasTable("sbix") {
+				return nil
+			}
+
+			return fmt.Errorf("%w: missing outline or bitmap tables", ErrInvalid)
 		}
 
 		_, err = font.GlyphOffsets()
@@ -216,6 +226,17 @@ func (font *Font) Validate() error {
 
 func New(flavor Flavor) *Font {
 	return &Font{flavor: flavor, tables: make(map[Tag][]byte), majorVersion: 1}
+}
+
+// BoundedUint32 validates file quantities before converting to the host int.
+// The sentinel exceeds every permitted input length and is safe on 32-bit hosts.
+func BoundedUint32(data []byte) int {
+	value := binary.BigEndian.Uint32(data)
+	if value > MaxSize {
+		return MaxSize + 1
+	}
+
+	return int(value)
 }
 
 // FromTables copies decoded tables without treating them as edits.

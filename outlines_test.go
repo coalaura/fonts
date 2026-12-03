@@ -15,10 +15,12 @@ import (
 
 type outlineExpectations struct {
 	Expected map[string]expectedFont `json:"expected"`
+	Cases    map[string]shapingCase  `json:"cases"`
 }
 
 type expectedFont struct {
-	Outlines []expectedInstance `json:"outlines"`
+	Outlines []expectedInstance             `json:"outlines"`
+	Shape    map[string][][]json.RawMessage `json:"shape"`
 }
 
 type expectedInstance struct {

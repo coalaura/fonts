@@ -2,6 +2,8 @@
 package sfnt
 
 import (
+	"bytes"
+	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
 	"math/bits"
@@ -13,6 +15,11 @@ import (
 type span struct {
 	start uint32
 	end   uint32
+}
+
+type sharedTable struct {
+	tag    font.Tag
+	digest [32]byte
 }
 
 func Decode(data []byte) (*font.Font, error) {
@@ -29,11 +36,13 @@ func DecodeCollection(data []byte) (*font.Collection, error) {
 	}
 
 	version := binary.BigEndian.Uint32(data[4:])
-	count := int(binary.BigEndian.Uint32(data[8:]))
+	unsignedCount := binary.BigEndian.Uint32(data[8:])
 
-	if (version != 0x10000 && version != 0x20000) || count == 0 || count > 4096 || count > (len(data)-12)/4 {
+	if (version != 0x10000 && version != 0x20000) || unsignedCount == 0 || unsignedCount > 4096 || uint64(unsignedCount) > uint64((len(data)-12)/4) {
 		return nil, fmt.Errorf("%w: collection directory", font.ErrInvalid)
 	}
+
+	count := int(unsignedCount)
 
 	if version == 0x20000 && len(data) < 24+count*4 {
 		return nil, fmt.Errorf("%w: collection signature fields", font.ErrInvalid)
@@ -43,7 +52,7 @@ func DecodeCollection(data []byte) (*font.Collection, error) {
 	total := 0
 
 	for index := range collection.Fonts {
-		offset := int(binary.BigEndian.Uint32(data[12+index*4:]))
+		offset := font.BoundedUint32(data[12+index*4:])
 
 		decoded, err := decodeAt(data, offset)
 		if err != nil {
@@ -137,7 +146,7 @@ func EncodeCollection(collection *font.Collection) ([]byte, error) {
 
 		encoded[index] = data
 
-		size += len(data)
+		size += 12 + int(binary.BigEndian.Uint16(data[4:]))*16
 		if size > font.MaxSize {
 			return nil, font.ErrLimit
 		}
@@ -149,6 +158,7 @@ func EncodeCollection(collection *font.Collection) ([]byte, error) {
 	binary.BigEndian.PutUint32(result[8:], uint32(len(encoded)))
 
 	offset := 12 + 4*len(encoded)
+	shared := make(map[sharedTable][]span)
 
 	for index, data := range encoded {
 		binary.BigEndian.PutUint32(result[12+index*4:], uint32(offset))
@@ -162,11 +172,37 @@ func EncodeCollection(collection *font.Collection) ([]byte, error) {
 				clear(data[local+8 : local+12])
 			}
 
-			binary.BigEndian.PutUint32(record[8:], uint32(offset+local))
+			length := int(binary.BigEndian.Uint32(record[12:]))
+			contents := data[local : local+length]
+			key := sharedTable{tag: font.Tag(record[:4]), digest: sha256.Sum256(contents)}
+			position := -1
+
+			for _, candidate := range shared[key] {
+				if bytes.Equal(result[candidate.start:candidate.end], contents) {
+					position = int(candidate.start)
+
+					break
+				}
+			}
+
+			if position < 0 {
+				position = len(result)
+				if align4(length) > font.MaxSize-position {
+					return nil, font.ErrLimit
+				}
+
+				result = append(result, contents...)
+				result = append(result, make([]byte, align4(length)-length)...)
+
+				shared[key] = append(shared[key], span{start: uint32(position), end: uint32(position + length)})
+			}
+
+			binary.BigEndian.PutUint32(record[8:], uint32(position))
 		}
 
-		copy(result[offset:], data)
-		offset += len(data)
+		directorySize := 12 + count*16
+		copy(result[offset:], data[:directorySize])
+		offset += directorySize
 	}
 
 	return result, nil

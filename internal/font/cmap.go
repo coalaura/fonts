@@ -83,14 +83,26 @@ func (font *Font) SetCharacterMap(mapping map[rune]uint16) error {
 	binary.BigEndian.PutUint32(full[4:], uint32(len(full)))
 	binary.BigEndian.PutUint32(full[12:], uint32(groups))
 
-	output := make([]cmapRecord, 0, 3)
-	output = append(output, cmapRecord{platform: 0, encoding: 4, data: full}, cmapRecord{platform: 3, encoding: 10, data: full})
+	output := make([]cmapRecord, 0, 5)
+
+	bmp := encodeCmap4(points, mapping)
+	if bmp != nil {
+		output = append(output, cmapRecord{platform: 0, encoding: 3, data: bmp})
+	}
+
+	output = append(output, cmapRecord{platform: 0, encoding: 4, data: full})
 
 	for _, record := range records {
 		if binary.BigEndian.Uint16(record.data) == 14 {
 			output = append(output, record)
 		}
 	}
+
+	if bmp != nil {
+		output = append(output, cmapRecord{platform: 3, encoding: 1, data: bmp})
+	}
+
+	output = append(output, cmapRecord{platform: 3, encoding: 10, data: full})
 
 	data := make([]byte, 4+len(output)*8)
 	binary.BigEndian.PutUint16(data[2:], uint16(len(output)))
@@ -105,7 +117,14 @@ func (font *Font) SetCharacterMap(mapping map[rune]uint16) error {
 		data = append(data, record.data...)
 	}
 
-	return font.SetTable("cmap", data)
+	err = font.SetTable("cmap", data)
+	if err != nil {
+		return err
+	}
+
+	font.updateCharacterRanges(points)
+
+	return nil
 }
 
 func (font *Font) cmaps() ([]cmapRecord, error) {
@@ -124,7 +143,7 @@ func (font *Font) cmaps() ([]cmapRecord, error) {
 	for index := range records {
 		entry := data[4+index*8:]
 
-		offset := int(binary.BigEndian.Uint32(entry[4:]))
+		offset := BoundedUint32(entry[4:])
 		if offset < 4+count*8 || offset > len(data)-6 {
 			return nil, fmt.Errorf("%w: cmap offset", ErrInvalid)
 		}
@@ -134,13 +153,13 @@ func (font *Font) cmaps() ([]cmapRecord, error) {
 		length := int(binary.BigEndian.Uint16(subtable[2:]))
 
 		if format == 14 {
-			length = int(binary.BigEndian.Uint32(subtable[2:]))
+			length = BoundedUint32(subtable[2:])
 		} else if format >= 8 {
 			if len(subtable) < 8 {
 				return nil, fmt.Errorf("%w: cmap length", ErrInvalid)
 			}
 
-			length = int(binary.BigEndian.Uint32(subtable[4:]))
+			length = BoundedUint32(subtable[4:])
 		}
 
 		if length < 6 || length > len(subtable) {
@@ -151,6 +170,67 @@ func (font *Font) cmaps() ([]cmapRecord, error) {
 	}
 
 	return records, nil
+}
+
+func encodeCmap4(points []rune, mapping map[rune]uint16) []byte {
+	starts := make([]uint16, 0, len(points)+1)
+	ends := make([]uint16, 0, len(points)+1)
+	deltas := make([]uint16, 0, len(points)+1)
+
+	for _, point := range points {
+		if point >= 0xffff {
+			break
+		}
+
+		code := uint16(point)
+		delta := mapping[point] - code
+		last := len(ends) - 1
+
+		if last >= 0 && ends[last]+1 == code && deltas[last] == delta {
+			ends[last] = code
+
+			continue
+		}
+
+		starts = append(starts, code)
+		ends = append(ends, code)
+		deltas = append(deltas, delta)
+	}
+
+	starts = append(starts, 0xffff)
+	ends = append(ends, 0xffff)
+	deltas = append(deltas, 1)
+
+	count := len(starts)
+	if 16+count*8 > 65535 {
+		// Format 12 remains authoritative when the BMP map cannot fit format 4.
+		return nil
+	}
+
+	data := make([]byte, 16+count*8)
+	binary.BigEndian.PutUint16(data, 4)
+	binary.BigEndian.PutUint16(data[2:], uint16(len(data)))
+	binary.BigEndian.PutUint16(data[6:], uint16(count*2))
+
+	power := 1
+	selector := 0
+
+	for power*2 <= count {
+		power *= 2
+		selector++
+	}
+
+	binary.BigEndian.PutUint16(data[8:], uint16(power*2))
+	binary.BigEndian.PutUint16(data[10:], uint16(selector))
+	binary.BigEndian.PutUint16(data[12:], uint16(count*2-power*2))
+
+	for index := range starts {
+		binary.BigEndian.PutUint16(data[14+index*2:], ends[index])
+		binary.BigEndian.PutUint16(data[16+count*2+index*2:], starts[index])
+		binary.BigEndian.PutUint16(data[16+count*4+index*2:], deltas[index])
+	}
+
+	return data
 }
 
 func decodeCmap(data []byte, output map[rune]uint16) error {
@@ -181,8 +261,8 @@ func decodeCmap(data []byte, output map[rune]uint16) error {
 			count = int(binary.BigEndian.Uint16(data[8:]))
 			offset = 10
 		} else if format == 10 && len(data) >= 20 {
-			start = int(binary.BigEndian.Uint32(data[12:]))
-			count = int(binary.BigEndian.Uint32(data[16:]))
+			start = BoundedUint32(data[12:])
+			count = BoundedUint32(data[16:])
 			offset = 20
 		}
 
@@ -201,7 +281,7 @@ func decodeCmap(data []byte, output map[rune]uint16) error {
 			return fmt.Errorf("%w: cmap groups", ErrInvalid)
 		}
 
-		count := int(binary.BigEndian.Uint32(data[12:]))
+		count := BoundedUint32(data[12:])
 		if count > (len(data)-16)/12 {
 			return fmt.Errorf("%w: cmap group count", ErrInvalid)
 		}

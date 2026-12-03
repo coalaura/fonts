@@ -3,6 +3,7 @@ package woff2
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -221,7 +222,7 @@ func parse(data []byte) (*container, error) {
 	flavor := binary.BigEndian.Uint32(data[4:])
 
 	count := int(binary.BigEndian.Uint16(data[12:]))
-	compressedSize := int(binary.BigEndian.Uint32(data[20:]))
+	compressedSize := font.BoundedUint32(data[20:])
 
 	if count == 0 || compressedSize == 0 {
 		return nil, fmt.Errorf("%w: empty WOFF2 directory or stream", font.ErrInvalid)
@@ -360,11 +361,11 @@ func parse(data []byte) (*container, error) {
 		offset += int(entry.storedLength)
 	}
 
-	metaOffset := int(binary.BigEndian.Uint32(data[28:]))
-	metaLength := int(binary.BigEndian.Uint32(data[32:]))
-	metaOriginal := int(binary.BigEndian.Uint32(data[36:]))
-	privateOffset := int(binary.BigEndian.Uint32(data[40:]))
-	privateLength := int(binary.BigEndian.Uint32(data[44:]))
+	metaOffset := font.BoundedUint32(data[28:])
+	metaLength := font.BoundedUint32(data[32:])
+	metaOriginal := font.BoundedUint32(data[36:])
+	privateOffset := font.BoundedUint32(data[40:])
+	privateLength := font.BoundedUint32(data[44:])
 
 	end := input.offset
 
@@ -494,6 +495,30 @@ func encodeFonts(fonts []*font.Font, collection bool) ([]byte, error) {
 			return nil, err
 		}
 
+		reconstructedLength := 0
+
+		if transformed != nil {
+			for glyphID := range normalized.GlyphCount() {
+				glyph, glyphErr := normalized.TrueTypeGlyph(uint16(glyphID))
+				if glyphErr != nil {
+					return nil, glyphErr
+				}
+
+				encodedGlyph, glyphErr := font.EncodeGlyph(glyph)
+				if glyphErr != nil {
+					return nil, glyphErr
+				}
+
+				// The reference WOFF2 reconstruction pads every glyph to four bytes.
+				reconstructedLength += (len(encodedGlyph) + 3) &^ 3
+			}
+
+			head, _ := normalized.Table("head")
+			if binary.BigEndian.Uint16(head[50:]) == 0 && reconstructedLength > 131070 {
+				transformed = nil
+			}
+		}
+
 		faces[index] = faceEntry{flavor: value.Flavor(), indices: make([]uint16, 0, len(tags))}
 
 		for _, tag := range tags {
@@ -520,6 +545,8 @@ func encodeFonts(fonts []*font.Font, collection bool) ([]byte, error) {
 
 					if tag == "glyf" {
 						entry.data = transformed
+						sfntSize += reconstructedLength - ((len(data) + 3) &^ 3)
+						entry.length = uint32(reconstructedLength)
 					}
 				}
 			}
@@ -527,6 +554,28 @@ func encodeFonts(fonts []*font.Font, collection bool) ([]byte, error) {
 			faces[index].indices = append(faces[index].indices, uint16(len(entries)))
 			entries = append(entries, entry)
 		}
+	}
+
+	if collection {
+		entries = deduplicateTables(entries, faces)
+	}
+
+	sfntSize = 0
+
+	if collection {
+		sfntSize = 12 + len(faces)*4
+	}
+
+	for _, face := range faces {
+		sfntSize += 12 + len(face.indices)*16
+	}
+
+	for _, entry := range entries {
+		if uint64(entry.length)+uint64(sfntSize)+3 > font.MaxSize {
+			return nil, font.ErrLimit
+		}
+
+		sfntSize += (int(entry.length) + 3) &^ 3
 	}
 
 	directory := make([]byte, 0, len(entries)*8)
@@ -627,6 +676,10 @@ func encodeFonts(fonts []*font.Font, collection bool) ([]byte, error) {
 		result = append(result, privateData...)
 	}
 
+	for len(result)%4 != 0 {
+		result = append(result, 0)
+	}
+
 	if len(result) > font.MaxSize {
 		return nil, font.ErrLimit
 	}
@@ -634,4 +687,55 @@ func encodeFonts(fonts []*font.Font, collection bool) ([]byte, error) {
 	binary.BigEndian.PutUint32(result[8:], uint32(len(result)))
 
 	return result, nil
+}
+
+func deduplicateTables(entries []tableEntry, faces []faceEntry) []tableEntry {
+	result := make([]tableEntry, 0, len(entries))
+	shared := make(map[[32]byte][]int, len(entries))
+
+	for face := range faces {
+		for position := 0; position < len(faces[face].indices); position++ {
+			entry := entries[faces[face].indices[position]]
+			key := sha256.Sum256(entry.data)
+			found := -1
+			pair := entry.tag == "glyf"
+
+			for _, candidate := range shared[key] {
+				if !equalEntry(entry, result[candidate]) {
+					continue
+				}
+
+				if pair && (candidate+1 >= len(result) || !equalEntry(entries[faces[face].indices[position+1]], result[candidate+1])) {
+					continue
+				}
+
+				found = candidate
+
+				break
+			}
+
+			if found < 0 {
+				found = len(result)
+				result = append(result, entry)
+				shared[key] = append(shared[key], found)
+
+				if pair {
+					result = append(result, entries[faces[face].indices[position+1]])
+				}
+			}
+
+			faces[face].indices[position] = uint16(found)
+
+			if pair {
+				position++
+				faces[face].indices[position] = uint16(found + 1)
+			}
+		}
+	}
+
+	return result
+}
+
+func equalEntry(left, right tableEntry) bool {
+	return left.tag == right.tag && left.length == right.length && left.transform == right.transform && bytes.Equal(left.data, right.data)
 }

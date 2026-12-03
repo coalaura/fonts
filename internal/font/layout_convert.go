@@ -3,6 +3,7 @@ package font
 import (
 	"encoding/binary"
 	"fmt"
+	"slices"
 )
 
 func (font *Font) repairPointReferences(result *Font) error {
@@ -26,9 +27,18 @@ func (font *Font) repairPointReferences(result *Font) error {
 		if len(data) < 12 {
 			return fmt.Errorf("%w: GDEF header", ErrInvalid)
 		}
-		// Attachment points are a client hint, not a shaping rule. Their point
-		// indices do not survive a change of outline topology.
-		binary.BigEndian.PutUint16(data[6:], 0)
+
+		attachments := int(binary.BigEndian.Uint16(data[6:]))
+		if attachments != 0 {
+			preserved, attachmentErr := font.remapAttachments(result, data, attachments)
+			if attachmentErr != nil {
+				return attachmentErr
+			}
+
+			if !preserved {
+				binary.BigEndian.PutUint16(data[6:], 0)
+			}
+		}
 
 		offset := int(binary.BigEndian.Uint16(data[8:]))
 		if offset != 0 {
@@ -56,6 +66,201 @@ func (font *Font) repairPointReferences(result *Font) error {
 	}
 
 	return nil
+}
+
+func (font *Font) remapAttachments(target *Font, data []byte, offset int) (bool, error) {
+	if offset > len(data)-4 {
+		return false, ErrInvalid
+	}
+
+	glyphs, err := coverageGlyphs(data, offset+int(binary.BigEndian.Uint16(data[offset:])))
+	if err != nil {
+		return false, err
+	}
+
+	count := int(binary.BigEndian.Uint16(data[offset+2:]))
+	if count != len(glyphs) || count > (len(data)-offset-4)/2 {
+		return false, ErrInvalid
+	}
+
+	regions, err := font.attachmentRegions()
+	if err != nil {
+		return false, err
+	}
+
+	for index, glyph := range glyphs {
+		position := offset + int(binary.BigEndian.Uint16(data[offset+4+index*2:]))
+
+		points, pointErr := listCount(data, position, 2)
+		if pointErr != nil {
+			return false, pointErr
+		}
+
+		before, beforeErr := font.attachmentPoints(glyph, nil)
+		if beforeErr != nil {
+			return false, beforeErr
+		}
+
+		after, afterErr := target.attachmentPoints(glyph, nil)
+		if afterErr != nil {
+			return false, afterErr
+		}
+
+		beforeInstances := make([][]Vector, len(regions))
+		afterInstances := make([][]Vector, len(regions))
+
+		for regionIndex, region := range regions {
+			beforeInstances[regionIndex], err = font.attachmentPoints(glyph, region)
+			if err != nil {
+				return false, err
+			}
+
+			afterInstances[regionIndex], err = target.attachmentPoints(glyph, region)
+			if err != nil {
+				return false, err
+			}
+		}
+
+		remapped := make([]uint16, points)
+
+		for point := range points {
+			field := position + 2 + point*2
+
+			original := int(binary.BigEndian.Uint16(data[field:]))
+			if original >= len(before) {
+				return false, ErrInvalid
+			}
+
+			found := -1
+
+			for candidate, value := range after {
+				if value == before[original] {
+					matches := true
+
+					for regionIndex := range regions {
+						if beforeInstances[regionIndex][original] != afterInstances[regionIndex][candidate] {
+							matches = false
+
+							break
+						}
+					}
+
+					if matches {
+						found = candidate
+
+						break
+					}
+				}
+			}
+
+			if found < 0 {
+				return false, nil
+			}
+
+			remapped[point] = uint16(found)
+		}
+
+		slices.Sort(remapped)
+
+		for point, mapped := range remapped {
+			binary.BigEndian.PutUint16(data[position+2+point*2:], mapped)
+		}
+	}
+
+	return true, nil
+}
+
+func (font *Font) attachmentRegions() ([]Region, error) {
+	if !font.IsVariable() {
+		return nil, nil
+	}
+
+	if font.flavor == TrueType {
+		return font.gvarRegions()
+	}
+
+	cff, err := font.cff()
+	if err != nil || cff.store == nil {
+		return nil, err
+	}
+
+	return cff.store.regions, nil
+}
+
+func (font *Font) attachmentPoints(glyph uint16, region Region) ([]Vector, error) {
+	if font.flavor == TrueType {
+		expanded, err := font.expandGlyph(glyph, nil, region, 0)
+		if err != nil {
+			return nil, err
+		}
+
+		metrics, err := font.Metrics(false)
+		if err != nil {
+			return nil, err
+		}
+
+		native, err := font.TrueTypeGlyph(glyph)
+		if err != nil {
+			return nil, err
+		}
+
+		origin := float64(native.Bounds.XMin) - float64(metrics[glyph].Bearing)
+
+		if region != nil {
+			deltas, deltaErr := font.metricDeltas(glyph, region)
+			if deltaErr != nil {
+				return nil, deltaErr
+			}
+
+			origin += deltas[0].X
+		}
+
+		for index := range expanded.points {
+			expanded.points[index].X -= origin
+		}
+
+		return expanded.points, nil
+	}
+
+	cff, err := font.cff()
+	if err != nil {
+		return nil, err
+	}
+
+	var weights []float64
+
+	if cff.store != nil {
+		weights = make([]float64, len(cff.store.regions))
+
+		for index, candidate := range cff.store.regions {
+			if region != nil && regionsEqual(candidate, region) {
+				weights[index] = 1
+			}
+		}
+	}
+
+	outline, err := cff.outline(glyph, weights, 0)
+	if err != nil {
+		return nil, err
+	}
+
+	points := make([]Vector, 0, len(outline.Segments)*3)
+
+	for _, segment := range outline.Segments {
+		if segment.Op == ClosePath {
+			continue
+		}
+
+		count := 1
+
+		if segment.Op == CurveTo {
+			count = 3
+		}
+
+		points = append(points, segment.Points[:count]...)
+	}
+
+	return points, nil
 }
 
 func (font *Font) repairCarets(data []byte, offset int) error {
@@ -175,7 +380,7 @@ func repairAnchors(data []byte, offset int, lookupType uint16, variable bool) er
 			return fmt.Errorf("%w: recursive GPOS extension", ErrInvalid)
 		}
 
-		return repairAnchors(data, offset+int(binary.BigEndian.Uint32(data[offset+4:])), innerType, variable)
+		return repairAnchors(data, offset+BoundedUint32(data[offset+4:]), innerType, variable)
 	}
 
 	if lookupType < 3 || lookupType > 6 {
