@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 
@@ -126,6 +125,8 @@ func planConversions(inputs []string, directory, format string) []conversion {
 		}
 	}
 
+	checkBatchDestinations(jobs)
+
 	return jobs
 }
 
@@ -226,13 +227,7 @@ func canonicalPath(path string) (string, error) {
 	for {
 		resolved, resolveErr := filepath.EvalSymlinks(parent)
 		if resolveErr == nil {
-			canonical := filepath.Join(resolved, suffix)
-
-			if runtime.GOOS == "windows" {
-				canonical = strings.ToLower(canonical)
-			}
-
-			return canonical, nil
+			return filepath.Join(resolved, suffix), nil
 		}
 
 		if !os.IsNotExist(resolveErr) || filepath.Dir(parent) == parent {
@@ -265,11 +260,6 @@ func writeAtomic(path string, data []byte) error {
 		return err
 	}
 
-	err = output.Chmod(0644)
-	if err != nil {
-		return err
-	}
-
 	err = output.Sync()
 	if err != nil {
 		return err
@@ -280,7 +270,5 @@ func writeAtomic(path string, data []byte) error {
 		return err
 	}
 
-	// Linking a completed sibling file publishes it atomically without replacing
-	// a destination created after preflight. Both names are on the same volume.
-	return os.Link(output.Name(), path)
+	return publishNoReplace(output.Name(), path)
 }

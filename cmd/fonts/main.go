@@ -32,7 +32,7 @@ func command() *cli.Command {
 				Flags: []cli.Flag{
 					&cli.StringFlag{Name: "to", Usage: "Output format: ttf, otf or woff2", Required: true},
 					&cli.StringFlag{Name: "out-dir", Usage: "Output directory (default: beside each input)"},
-					&cli.BoolFlag{Name: "strict", Usage: "Reject files with conversion losses"},
+					&cli.BoolFlag{Name: "strict", Usage: "Reject reported conversion losses and geometric approximations; without explicit vertical metrics, renderers may synthesize different glyph positions after TTF/OTF conversion"},
 				},
 				Action: convertCommand,
 			},

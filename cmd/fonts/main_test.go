@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -68,6 +69,33 @@ func TestBuiltCLI(t *testing.T) {
 	})
 
 	source := readCLIFile(t, filepath.Join("..", "..", "testdata", "source-serif-4", "SourceSerif4-Regular.ttf"))
+
+	t.Run("restrictive umask", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("umask is a Unix permission mechanism")
+		}
+
+		directory := t.TempDir()
+		input := filepath.Join(directory, "private.ttf")
+
+		writeCLIFile(t, input, source)
+
+		process := exec.Command("sh", "-c", "umask 077; exec \"$@\"", "sh", binary, "convert", "--to", "woff2", input)
+
+		output, err := process.CombinedOutput()
+		if err != nil {
+			t.Fatalf("convert under umask 077: %v: %s", err, output)
+		}
+
+		info, err := os.Stat(filepath.Join(directory, "private.woff2"))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if info.Mode().Perm() != 0600 {
+			t.Fatalf("output permissions: %04o, want 0600", info.Mode().Perm())
+		}
+	})
 
 	t.Run("batch and collisions", func(t *testing.T) {
 		directory := t.TempDir()

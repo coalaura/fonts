@@ -49,7 +49,7 @@ Batch-convert multiple fonts to OpenType CFF into a separate directory:
 fonts convert --to otf --out-dir dist *.ttf
 ```
 
-Refuse conversion if any information loss would occur:
+Refuse conversion if losses or geometric approximations are reported:
 
 ```sh
 fonts convert --to woff2 --strict SourceSerif4-Regular.ttf
@@ -61,7 +61,7 @@ fonts convert --to woff2 --strict SourceSerif4-Regular.ttf
 | --- | --- |
 | `--to FORMAT` | Required. Output format: `ttf`, `otf` or `woff2`. |
 | `--out-dir DIR` | Output directory. Defaults to each input file's directory. |
-| `--strict` | Reject files that would incur any conversion loss. |
+| `--strict` | Reject reported conversion losses and geometric approximations. |
 | `--version` | Print the CLI version. |
 | `--help` | Show help for the CLI or a subcommand. |
 
@@ -69,11 +69,47 @@ fonts convert --to woff2 --strict SourceSerif4-Regular.ttf
 
 - **Content detection**: Input formats are detected from file headers rather than file extensions.
 - **Outline flavor**: Converting to `woff2` preserves the input font's outline flavor (`TrueType` or `CFF`). Converting to `ttf` or `otf` converts outlines when the source flavor differs.
-- **Overwrite safety**: Outputs are written via sibling temporary files and linked atomically. Existing output files, duplicate batch destinations and input aliases (including symbolic and hard links) are rejected without modifying existing files.
+- **Overwrite safety**: Outputs are published atomically from sibling temporary files without replacing existing destinations, including files created after preflight. Duplicate batch destinations are checked using the destination filesystem's filename matching rules. Input aliases (including symbolic and hard links) are rejected. On filesystems with POSIX permissions, temporary and final files are owner-only, subject to the caller's umask; FAT/exFAT permissions follow the volume's mount policy.
 - **Loss reporting**: Reported losses (such as removed native hints, stripped `DSIG` signatures, discarded WOFF2 metadata/private data or curve approximation) are printed to `stderr`. Passing `--strict` fails those files instead of writing them.
+- **Strict guarantee**: Strict mode rejects reported conversion losses and geometric approximations; it does not guarantee identical rendering. When a font lacks explicit vertical metrics, renderers may synthesize different glyph positions after TTF/OTF conversion, even when no loss is reported. Fonts with explicit vertical metrics retain those metrics across conversion.
 - **Collections**: Font collections (`.ttc`, `.otc` and WOFF2 collections) are not accepted by the CLI; extract individual faces with the library's collection APIs first.
 
 ## Library Usage
+
+Minimal example, preserving the input outline flavor while encoding WOFF2:
+
+```go
+package main
+
+import (
+	"os"
+
+	"github.com/coalaura/fonts"
+	"github.com/coalaura/fonts/woff2"
+)
+
+func main() {
+	data, err := os.ReadFile("input.ttf")
+	if err != nil {
+		panic(err)
+	}
+
+	face, err := fonts.Decode(data)
+	if err != nil {
+		panic(err)
+	}
+
+	output, err := woff2.Encode(face)
+	if err != nil {
+		panic(err)
+	}
+
+	err = os.WriteFile("output.woff2", output, 0600)
+	if err != nil {
+		panic(err)
+	}
+}
+```
 
 ### Packages
 
@@ -239,6 +275,8 @@ if err != nil {
 
 - `Tolerance`: Maximum cubic-to-quadratic approximation error in font units before integer quantization. `0` defaults to `0.25`.
 - `Strict`: When `true`, rejects any conversion that reports information loss or geometric approximation (`fonts.ErrLossyConversion`).
+
+This is the same reported-loss guarantee as CLI `--strict`. Without explicit vertical metrics, renderer-synthesized glyph positions may change after TTF/OTF conversion even if strict conversion succeeds.
 
 `fonts.ConversionReport` summarizes what changed during `Convert`, `Create` or `SetOutlines`:
 

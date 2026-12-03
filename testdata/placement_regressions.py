@@ -90,6 +90,12 @@ def prepare(directory):
 		gdef.decompile(struct.pack(">I16H", 0x10000, 0, 0, 12, 0, 6, 1, 12, 1, 1, 1, 1, 4, 2, 5, 0, 0), font.font)
 		font.font["GDEF"] = gdef
 		font.save(os.path.join(directory, "caret-curve.ttf" if curved else "caret.ttf"))
+	for explicit in (False, True):
+		font = builder({".notdef": polygon([]), "position": polygon([(50, 100), (350, 100), (350, 600), (50, 600)])})
+		if explicit:
+			font.setupVerticalMetrics({".notdef": (1000, 800), "position": (1000, 200)})
+			font.setupVerticalHeader(ascent=800, descent=-200)
+		font.save(os.path.join(directory, "vertical-explicit.ttf" if explicit else "vertical-synthesized.ttf"))
 
 
 class Vector(ct.Structure):
@@ -132,7 +138,20 @@ def readers(source, converted, mode):
 			# FreeType 2.13's CFF loader scales vertical bearings even with NO_SCALE.
 			# Set an identity 26.6 scale so all returned values stay in design units.
 			assert freetype.FT_Set_Char_Size(face, 0, face.contents.upem, 72, 72) == 0
-		if mode == "composites":
+		if mode.startswith("vertical-"):
+			metrics = []
+			for face in faces:
+				assert freetype.FT_Load_Glyph(face, 1, 3) == 0
+				metrics.append(tuple(face.contents.glyph.contents.metrics))
+			# Vertical placement depends on the difference between horizontal and
+			# vertical bearings; unhinted outlines and horizontal metrics still agree.
+			assert metrics[0][:5] == metrics[1][:5], metrics
+			origins = [(metric[2] - metric[5], metric[3] + metric[6]) for metric in metrics]
+			if mode == "vertical-explicit":
+				assert origins[0] == origins[1] and metrics[0][7] == metrics[1][7], metrics
+			else:
+				assert origins[0] != origins[1], metrics
+		elif mode == "composites":
 			for weight in (400, 650, 900):
 				coordinates = (ct.c_long * 1)(weight * 65536)
 				for face in faces:

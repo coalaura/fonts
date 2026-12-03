@@ -109,6 +109,56 @@ func TestIndependentCompositePlacementAndCarets(t *testing.T) {
 	}
 }
 
+func TestIndependentSynthesizedVerticalPositions(t *testing.T) {
+	python := independentTool(t, "PYTHON", "python3")
+	ots := independentTool(t, "OTS_SANITIZE", "ots-sanitize")
+
+	directory := t.TempDir()
+	runIndependent(t, python, "testdata/placement_regressions.py", "prepare", directory)
+
+	names := []string{"vertical-synthesized", "vertical-explicit"}
+
+	for _, name := range names {
+		t.Run(name, func(t *testing.T) {
+			input := filepath.Join(directory, name+".ttf")
+			source := fixture(t, input)
+			explicit := name == "vertical-explicit"
+			flavors := []fonts.Flavor{fonts.CFF, fonts.TrueType}
+
+			for _, flavor := range flavors {
+				converted, report, err := source.Convert(flavor, fonts.ConvertOptions{Strict: true})
+				if err != nil || len(report.Losses) != 0 {
+					t.Fatalf("strict conversion: %v, report: %+v", err, report)
+				}
+
+				if converted.HasTable("vhea") != explicit || converted.HasTable("vmtx") != explicit {
+					t.Fatal("explicit vertical metrics presence changed")
+				}
+
+				data, err := fonts.Encode(converted)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				extension := ".otf"
+
+				if flavor == fonts.TrueType {
+					extension = "-restored.ttf"
+				}
+
+				output := filepath.Join(directory, name+extension)
+				writeTestFile(t, output, data)
+
+				runIndependent(t, ots, output, output+".sanitized")
+				runIndependent(t, python, "testdata/placement_regressions.py", name, input, output)
+
+				input = output
+				source = converted
+			}
+		})
+	}
+}
+
 func TestSetInfoIndependentStyleFlags(t *testing.T) {
 	font := fixture(t, "testdata/regressions/static/OpenSans-SemiBold.ttf")
 

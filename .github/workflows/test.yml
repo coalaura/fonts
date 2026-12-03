@@ -47,6 +47,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y \
+            dosfstools \
+            e2fsprogs \
+            exfatprogs \
             fonts-noto-color-emoji \
             fonts-noto-cjk \
             g++ \
@@ -79,6 +82,43 @@ jobs:
 
       - name: Test
         run: go test -count=1 ./...
+
+      - name: Test destination filesystems
+        shell: bash
+        run: |
+          set -euo pipefail
+          directory=$(mktemp -d "$RUNNER_TEMP/fonts-filesystems.XXXXXX")
+          mkdir "$directory/volume"
+          trap 'if mountpoint -q "$directory/volume"; then sudo umount "$directory/volume" || exit; fi; rm -rf "$directory"' EXIT
+          for filesystem in ext4 vfat exfat; do
+            truncate -s 256M "$directory/image"
+            case "$filesystem" in
+              ext4)
+                mkfs.ext4 -q -F -O casefold "$directory/image"
+                sudo mount -t ext4 -o loop "$directory/image" "$directory/volume"
+                sudo chown "$(id -u):$(id -g)" "$directory/volume"
+                sensitivity=sensitive
+                ;;
+              vfat)
+                mkfs.vfat -F 32 "$directory/image"
+                sudo mount -t vfat -o "loop,uid=$(id -u),gid=$(id -g),iocharset=iso8859-1,utf8=1" "$directory/image" "$directory/volume"
+                sensitivity=insensitive
+                ;;
+              exfat)
+                mkfs.exfat "$directory/image"
+                sudo mount -t exfat -o "loop,uid=$(id -u),gid=$(id -g)" "$directory/image" "$directory/volume"
+                sensitivity=insensitive
+                ;;
+            esac
+            FONTS_TEST_VOLUME="$directory/volume" FONTS_TEST_CASE="$sensitivity" go test -count=1 -v -run '^TestFilesystemPublication$' ./cmd/fonts
+            if [ "$filesystem" = ext4 ]; then
+              mkdir "$directory/volume/folded"
+              chattr +F "$directory/volume/folded"
+              FONTS_TEST_VOLUME="$directory/volume/folded" FONTS_TEST_CASE=insensitive go test -count=1 -v -run '^TestFilesystemPublication$' ./cmd/fonts
+            fi
+            sudo umount "$directory/volume"
+            rm "$directory/image"
+          done
 
       - name: Vet
         run: go vet ./...
