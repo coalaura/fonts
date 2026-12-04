@@ -14,6 +14,11 @@ func (operation *metricOperation) conversionMetricLosses(glyph uint16, regions [
 		return nil
 	}
 
+	err := operation.compositeAdvanceLosses(glyph, regions, report)
+	if err != nil {
+		return err
+	}
+
 	horizontal := operation.font.tables["HVAR"]
 	vertical := operation.font.tables["VVAR"]
 
@@ -42,9 +47,6 @@ func (operation *metricOperation) conversionMetricLosses(glyph uint16, regions [
 		bearingDeltas    []float64
 		horizontalBase   float64
 		first            float64
-		topmost          int
-		maximum          float64
-		inverted         expandedGlyph
 		verticalDeltas   [][]float64
 	)
 
@@ -63,18 +65,7 @@ func (operation *metricOperation) conversionMetricLosses(glyph uint16, regions [
 	}
 
 	if checkBearing && len(base.points) > 0 {
-		maximum = base.points[0].Y
-		inverted.points = make([]Vector, len(base.points))
 		verticalDeltas = make([][]float64, len(regions))
-
-		for point, position := range base.points {
-			inverted.points[point].X = -position.Y
-
-			if position.Y > maximum {
-				maximum = position.Y
-				topmost = point
-			}
-		}
 	}
 
 	for index, region := range regions {
@@ -114,11 +105,10 @@ func (operation *metricOperation) conversionMetricLosses(glyph uint16, regions [
 			bearingDeltas[index] = mapped - topDelta
 
 			if len(base.points) > 0 {
-				bearingDeltas[index] += varied.points[topmost].Y - maximum
 				verticalDeltas[index] = make([]float64, len(base.points))
 
 				for point := range base.points {
-					verticalDeltas[index][point] = base.points[point].Y - varied.points[point].Y
+					verticalDeltas[index][point] = varied.points[point].Y - base.points[point].Y
 				}
 			}
 		}
@@ -135,15 +125,170 @@ func (operation *metricOperation) conversionMetricLosses(glyph uint16, regions [
 	}
 
 	if checkBearing {
-		bearingBase := maximum + float64(operation.verticalMetrics[glyph].Bearing) - base.phantoms[2].Y
-		stable := len(base.points) == 0 || horizontalMinimumStable(&inverted, verticalDeltas, regions, topmost)
+		bearingBase := float64(operation.verticalMetrics[glyph].Bearing) - base.phantoms[2].Y
 
-		if !stable || !placementFunctionZero(bearingBase, regions, bearingDeltas) {
+		if !verticalEnvelopeZero(base, verticalDeltas, regions, bearingBase, bearingDeltas) {
 			report.Losses = append(report.Losses, fmt.Sprintf("glyph %d: conflicting VVAR top side bearing and vertical origin envelope", glyph))
 		}
 	}
 
 	return nil
+}
+
+func (operation *metricOperation) compositeAdvanceLosses(glyph uint16, regions []Region, report *ConversionReport) error {
+	if operation.horizontal == nil && operation.vertical == nil {
+		return nil
+	}
+
+	selected, err := operation.metricComponent(glyph, 0)
+	if err != nil || selected == glyph {
+		return err
+	}
+
+	tags := []Tag{"HVAR", "VVAR"}
+	deltas := make([]float64, len(regions))
+
+	for _, tag := range tags {
+		store := operation.horizontal
+		metrics := operation.metrics
+		metric := "advance width"
+
+		if tag == "VVAR" {
+			store = operation.vertical
+			metrics = operation.verticalMetrics
+			metric = "advance height"
+		}
+
+		if store == nil || len(metrics) == 0 {
+			continue
+		}
+
+		data := operation.font.tables[tag]
+
+		for index, region := range regions {
+			inherited, metricErr := metricDelta(data, store, selected, 8, region)
+			if metricErr != nil {
+				return metricErr
+			}
+
+			emitted, metricErr := metricDelta(data, store, glyph, 8, region)
+			if metricErr != nil {
+				return metricErr
+			}
+
+			deltas[index] = inherited - emitted
+		}
+
+		base := float64(metrics[selected].Advance) - float64(metrics[glyph].Advance)
+
+		if !placementFunctionZero(base, regions, deltas) {
+			report.Losses = append(report.Losses, fmt.Sprintf("glyph %d: conflicting %s %s and USE_MY_METRICS component %d", glyph, tag, metric, selected))
+		}
+	}
+
+	return nil
+}
+
+func (operation *metricOperation) metricComponent(glyph uint16, depth int) (uint16, error) {
+	if depth > 32 {
+		return 0, fmt.Errorf("%w: composite metrics recursion", ErrInvalid)
+	}
+
+	native, _, err := operation.nativeGlyph(glyph)
+	if err != nil {
+		return 0, err
+	}
+
+	for _, component := range slices.Backward(native.Components) {
+		if component.Flags&0x200 != 0 {
+			return operation.metricComponent(component.GlyphID, depth+1)
+		}
+	}
+
+	return glyph, nil
+}
+
+func verticalEnvelopeZero(base *expandedGlyph, deltas [][]float64, regions []Region, bearing float64, bearingDeltas []float64) bool {
+	if len(base.points) == 0 {
+		return placementFunctionZero(bearing, regions, bearingDeltas)
+	}
+
+	active := make([]Region, 0, len(regions))
+
+	for index, region := range regions {
+		for _, delta := range deltas[index] {
+			if delta+bearingDeltas[index] != 0 {
+				active = append(active, region)
+
+				break
+			}
+		}
+	}
+
+	if len(active) == 0 {
+		maximum := math.Inf(-1)
+
+		for _, point := range base.points {
+			maximum = max(maximum, point.Y+bearing)
+		}
+
+		return math.Abs(maximum) < 1e-8
+	}
+
+	grid, vertices := placementGrid(active)
+	if vertices == 0 {
+		return false
+	}
+
+	// Corner checks bound every point below the origin-minus-bearing function.
+	// In each support cell the gaps are multi-affine and nonnegative. A zero
+	// gap at its center requires one point's gap to vanish at every corner,
+	// proving equality throughout that cell even when the topmost point changes.
+	// Include centers of faces/edges too, and both limits of discontinuities.
+	vertices = 1
+
+	for axis, values := range grid {
+		previous := values[0].value
+
+		for _, coordinate := range values {
+			if coordinate.value > previous {
+				grid[axis] = append(grid[axis], placementCoordinate{value: (previous + coordinate.value) / 2})
+				previous = coordinate.value
+			}
+		}
+
+		if len(grid[axis]) > 4096/vertices {
+			return false
+		}
+
+		vertices *= len(grid[axis])
+	}
+
+	coordinates := make([]float64, len(grid))
+	sides := make([]int, len(grid))
+	positions := make([]float64, len(base.points))
+
+	for vertex := range vertices {
+		placementVertex(grid, vertex, coordinates, sides)
+
+		for point, position := range base.points {
+			positions[point] = position.Y + bearing
+		}
+
+		for index, region := range regions {
+			scalar := placementScalar(region, coordinates, sides)
+
+			for point, delta := range deltas[index] {
+				positions[point] += (delta + bearingDeltas[index]) * scalar
+			}
+		}
+
+		if math.Abs(slices.Max(positions)) >= 1e-8 {
+			return false
+		}
+	}
+
+	return true
 }
 
 func placementFunctionZero(base float64, regions []Region, deltas []float64) bool {
