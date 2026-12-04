@@ -26,7 +26,7 @@ func TestIndependentCompositeMetrics(t *testing.T) {
 		t.Fatalf("build CLI: %v\n%s", err, output)
 	}
 
-	names := []string{"metrics", "metrics-hvar", "metrics-hvar-lsb"}
+	names := []string{"metrics", "metrics-default", "metrics-hvar", "metrics-hvar-lsb", "metrics-vvar", "metrics-vvar-origin", "metrics-vvar-bearing"}
 
 	for _, name := range names {
 		t.Run(name, func(t *testing.T) {
@@ -44,10 +44,12 @@ func TestIndependentCompositeMetrics(t *testing.T) {
 
 			for _, path := range paths {
 				source := fixture(t, path)
-				checkCompositeMetrics(t, source, name != "metrics", name == "metrics-hvar-lsb")
+
+				checkCompositeMetrics(t, source, name == "metrics-hvar" || name == "metrics-hvar-lsb", name == "metrics-hvar-lsb")
+				checkCompositeVerticalMetrics(t, source, name)
 			}
 
-			if name != "metrics" {
+			if name == "metrics-hvar" || name == "metrics-hvar-lsb" {
 				return
 			}
 
@@ -60,6 +62,47 @@ func TestIndependentCompositeMetrics(t *testing.T) {
 				t.Fatalf("independent metrics: %v", err)
 			}
 		})
+	}
+}
+
+func checkCompositeVerticalMetrics(t *testing.T, source *fonts.Font, name string) {
+	t.Helper()
+
+	weights := []float64{400, 650, 900}
+
+	for _, weight := range weights {
+		metrics, err := source.MetricsAt(true, map[fonts.Tag]float64{"wght": weight})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		for glyph := 1; glyph <= 6; glyph++ {
+			scalar := (weight - 400) / 500
+			advance := 1000.0
+			bearing := 200.0
+
+			if glyph == 1 || glyph == 2 || glyph == 4 || glyph == 5 {
+				advance += 200 * scalar
+				bearing += 100 * scalar
+			}
+
+			if name == "metrics-vvar" || name == "metrics-vvar-origin" || name == "metrics-vvar-bearing" {
+				advance = 1000 + 300*scalar
+			}
+
+			if name == "metrics-vvar-origin" {
+				bearing = 200 + 60*scalar
+			}
+
+			if name == "metrics-vvar-bearing" {
+				bearing = 200 + 40*scalar
+			}
+
+			want := fonts.Metric{Advance: uint16(advance), Bearing: int16(bearing)}
+			if metrics[glyph] != want {
+				t.Fatalf("%s weight %g glyph %d vertical=%+v want=%+v", name, weight, glyph, metrics[glyph], want)
+			}
+		}
 	}
 }
 

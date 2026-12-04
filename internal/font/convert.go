@@ -180,6 +180,18 @@ func (font *Font) convert(flavor Flavor, options ConvertOptions) (*Font, *Conver
 		if err != nil {
 			return nil, nil, err
 		}
+
+		if font.HasTable("vmtx") {
+			metrics, metricErr = font.MetricsAt(true, nil)
+			if metricErr != nil {
+				return nil, nil, metricErr
+			}
+
+			err = result.SetMetrics(true, metrics)
+			if err != nil {
+				return nil, nil, err
+			}
+		}
 	}
 
 	result.flavor = flavor
@@ -200,7 +212,7 @@ func (font *Font) convert(flavor Flavor, options ConvertOptions) (*Font, *Conver
 		}
 
 		if font.HasTable("vmtx") {
-			result.tables["VORG"], err = font.verticalOrigins()
+			result.tables["VORG"], err = operation.verticalOriginsTable()
 			if err != nil {
 				return nil, nil, err
 			}
@@ -311,23 +323,19 @@ func (operation *metricOperation) gvarRegions() ([]Region, error) {
 	return regions, nil
 }
 
-func (font *Font) verticalOrigins() ([]byte, error) {
-	metrics, err := font.Metrics(true)
-	if err != nil {
-		return nil, err
-	}
-
+func (operation *metricOperation) verticalOriginsTable() ([]byte, error) {
+	metrics := operation.verticalMetrics
 	data := make([]byte, 8, 8+len(metrics)*4)
 	binary.BigEndian.PutUint16(data, 1)
 	binary.BigEndian.PutUint16(data[6:], uint16(len(metrics)))
 
-	for index, metric := range metrics {
-		glyph, glyphErr := font.TrueTypeGlyph(uint16(index))
+	for index := range metrics {
+		phantoms, glyphErr := operation.glyphPhantoms(uint16(index), nil, nil, 0)
 		if glyphErr != nil {
 			return nil, glyphErr
 		}
 
-		origin := int(glyph.Bounds.YMax) + int(metric.Bearing)
+		origin := int(phantoms[2].Y)
 		if origin < -32768 || origin > 32767 {
 			return nil, fmt.Errorf("%w: vertical origin range", ErrUnsupported)
 		}
@@ -430,6 +438,13 @@ func (operation *metricOperation) variableOutline(glyph uint16, regions []Region
 
 		if nonzero || phantoms != [4]Vector{} {
 			result.variations = append(result.variations, outlineVariation{region: region, deltas: varied.Segments, phantoms: phantoms})
+		}
+	}
+
+	if cff == nil {
+		err = operation.correctHorizontalPlacement(glyph, regions, result)
+		if err != nil {
+			return nil, err
 		}
 	}
 

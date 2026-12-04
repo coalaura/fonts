@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math"
+	"slices"
 )
 
 type metricOperation struct {
@@ -12,6 +13,7 @@ type metricOperation struct {
 	vertical        *variationStore
 	cff             *cffFont
 	metrics         []Metric
+	verticalMetrics []Metric
 	verticalOrigins bool
 	glyphs          []*TrueTypeGlyph
 	tuples          [][]glyphTuple
@@ -52,6 +54,8 @@ func (font *Font) MetricsAt(vertical bool, coordinates map[Tag]float64) ([]Metri
 
 	if !vertical {
 		operation.horizontal = store
+	} else {
+		operation.verticalMetrics = slices.Clone(metrics)
 	}
 
 	if font.HasTable("glyf") {
@@ -115,15 +119,22 @@ func (font *Font) MetricsAt(vertical bool, coordinates map[Tag]float64) ([]Metri
 		var phantoms [4]Vector
 
 		if font.HasTable("glyf") {
-			native, tuples, glyphErr := operation.nativeGlyph(uint16(glyph))
+			native, _, glyphErr := operation.nativeGlyph(uint16(glyph))
 			if glyphErr != nil {
 				return nil, glyphErr
 			}
 
-			deltas := applyGlyphDeltas(native, tuples, normalized, nil)
-			if len(deltas) >= 4 {
-				copy(phantoms[:], deltas[len(deltas)-4:])
+			phantoms, err = operation.glyphPhantoms(uint16(glyph), normalized, nil, 0)
+			if err != nil {
+				return nil, err
 			}
+
+			// Express inherited absolute phantoms relative to this glyph's
+			// stored metrics so VVAR can override each mapped quantity.
+			top := float64(native.Bounds.YMax) + bearing
+
+			phantoms[2].Y -= top
+			phantoms[3].Y -= top - advance
 		}
 
 		delta := phantoms[1].X - phantoms[0].X
@@ -285,29 +296,19 @@ func (operation *metricOperation) metricDeltas(glyphID uint16, region Region) ([
 	}
 
 	if font.HasTable("glyf") {
-		glyph, tuples, err := operation.nativeGlyph(glyphID)
+		base, err := operation.glyphPhantoms(glyphID, nil, nil, 0)
 		if err != nil {
 			return result, err
 		}
 
-		deltas := applyGlyphDeltas(glyph, tuples, nil, region)
-
-		if len(deltas) >= 4 {
-			copy(result[:], deltas[len(deltas)-4:])
-		}
-
-		base, err := operation.horizontalPhantoms(glyphID, nil, nil, 0)
+		varied, err := operation.glyphPhantoms(glyphID, nil, region, 0)
 		if err != nil {
 			return result, err
 		}
 
-		varied, err := operation.horizontalPhantoms(glyphID, nil, region, 0)
-		if err != nil {
-			return result, err
+		for index := range result {
+			result[index] = subtractVector(varied[index], base[index])
 		}
-
-		result[0] = subtractVector(varied[0], base[0])
-		result[1] = subtractVector(varied[1], base[1])
 	}
 
 	metricTags := []Tag{"HVAR", "VVAR"}
@@ -370,6 +371,13 @@ func (font *Font) metricOperation(vertical bool) (*metricOperation, error) {
 	}
 
 	if vertical {
+		if font.HasTable("vmtx") {
+			operation.verticalMetrics, err = font.Metrics(true)
+			if err != nil {
+				return nil, err
+			}
+		}
+
 		operation.vertical, err = font.metricStore("VVAR")
 		if err != nil {
 			return nil, err

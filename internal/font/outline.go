@@ -49,7 +49,7 @@ type variableOutline struct {
 }
 
 type expandedGlyph struct {
-	phantoms  [2]Vector
+	phantoms  [4]Vector
 	points    []Vector
 	onCurve   []bool
 	endPoints []uint16
@@ -224,7 +224,7 @@ func (operation *metricOperation) expandGlyph(glyphID uint16, coordinates []floa
 	result := &expandedGlyph{points: make([]Vector, len(glyph.Points)), onCurve: make([]bool, len(glyph.Points)), endPoints: append([]uint16(nil), glyph.EndPoints...)}
 
 	if len(operation.metrics) != 0 {
-		result.phantoms = horizontalGlyphPhantoms(glyph, operation.metrics[glyphID], deltas)
+		result.phantoms = operation.nativePhantoms(glyphID, glyph, deltas)
 	}
 
 	for index, point := range glyph.Points {

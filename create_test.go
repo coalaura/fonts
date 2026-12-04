@@ -28,8 +28,9 @@ func TestVerticalConversion(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		metrics[index] = fonts.Metric{Advance: 1000, Bearing: 100}
-		origins[index] = int(glyph.Bounds.YMax) + 100
+		// Keep component and composite phantom origins consistent with USE_MY_METRICS.
+		metrics[index] = fonts.Metric{Advance: 1000, Bearing: 1000 - glyph.Bounds.YMax}
+		origins[index] = 1000
 	}
 
 	err = value.SetMetrics(true, metrics)

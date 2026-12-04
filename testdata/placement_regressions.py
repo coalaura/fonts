@@ -1,7 +1,9 @@
 import ctypes as ct
 import ctypes.util
+import json
 import os
 import struct
+import subprocess
 import sys
 
 from fontTools.fontBuilder import FontBuilder
@@ -11,6 +13,64 @@ from fontTools.ttLib.tables._g_l_y_f import Glyph, GlyphComponent
 from fontTools.ttLib.tables.TupleVariation import TupleVariation
 from fontTools.ttLib.tables import otTables
 from fontTools.varLib.builder import buildVarRegionList, buildVarData, buildVarStore, buildDeltaSetIndexMap
+
+
+class Variation(ct.Structure):
+	_fields_ = [("tag", ct.c_uint32), ("value", ct.c_float)]
+
+
+def check_vertical_harfbuzz(path, mode):
+	harfbuzz = ct.CDLL(ctypes.util.find_library("harfbuzz"))
+	harfbuzz.hb_blob_create_from_file_or_fail.argtypes = [ct.c_char_p]
+	harfbuzz.hb_blob_create_from_file_or_fail.restype = ct.c_void_p
+	harfbuzz.hb_face_create.argtypes = [ct.c_void_p, ct.c_uint]
+	harfbuzz.hb_face_create.restype = ct.c_void_p
+	harfbuzz.hb_font_create.argtypes = [ct.c_void_p]
+	harfbuzz.hb_font_create.restype = ct.c_void_p
+	harfbuzz.hb_ot_font_set_funcs.argtypes = [ct.c_void_p]
+	harfbuzz.hb_font_set_scale.argtypes = [ct.c_void_p, ct.c_int, ct.c_int]
+	harfbuzz.hb_font_set_variations.argtypes = [ct.c_void_p, ct.POINTER(Variation), ct.c_uint]
+	harfbuzz.hb_font_get_glyph_v_origin.argtypes = [ct.c_void_p, ct.c_uint, ct.POINTER(ct.c_int), ct.POINTER(ct.c_int)]
+	harfbuzz.hb_font_destroy.argtypes = [ct.c_void_p]
+	harfbuzz.hb_face_destroy.argtypes = [ct.c_void_p]
+	harfbuzz.hb_blob_destroy.argtypes = [ct.c_void_p]
+	blob = harfbuzz.hb_blob_create_from_file_or_fail(os.fsencode(path))
+	assert blob
+	face = harfbuzz.hb_face_create(blob, 0)
+	font = harfbuzz.hb_font_create(face)
+	try:
+		harfbuzz.hb_ot_font_set_funcs(font)
+		harfbuzz.hb_font_set_scale(font, 1000, 1000)
+		for weight in (400, 650, 900):
+			variation = Variation(int.from_bytes(b"wght", "big"), weight)
+			harfbuzz.hb_font_set_variations(font, ct.byref(variation), 1)
+			shaped = json.loads(subprocess.check_output([os.environ.get("HB_SHAPE", "hb-shape"), path, "ABCDEF", "--direction=ttb", "--font-size=1000", f"--variations=wght={weight}", "--output-format=json"]))
+			assert len(shaped) == 6
+			pen = 0
+			expected_pen = 0
+			for glyph, position in enumerate(shaped, 1):
+				scalar = (weight - 400) / 500
+				inherited = glyph in (1, 2, 4, 5)
+				advance = 1000 + 200 * scalar if inherited else 1000
+				origin = 900 + 100 * scalar if inherited else 900
+				x_origin = 300 + 100 * scalar if inherited else 300
+				if mode.startswith("metrics-vvar"):
+					advance = 1000 + 300 * scalar
+				if mode in ("metrics-vvar-origin", "metrics-vvar-bearing"):
+					origin = 900 + 60 * scalar
+				x, y = ct.c_int(), ct.c_int()
+				assert harfbuzz.hb_font_get_glyph_v_origin(font, glyph, ct.byref(x), ct.byref(y))
+				assert (x.value, y.value) == (x_origin, origin), (path, weight, glyph, x.value, y.value, origin)
+				assert (position["dx"], position["dy"], position["ax"], position["ay"]) == (-x_origin, -origin, 0, -advance), (path, weight, glyph, position)
+				assert pen + position["dy"] == expected_pen - origin
+				pen += position["ay"]
+				expected_pen -= advance
+				assert pen == expected_pen
+				print(os.path.basename(path), weight, glyph, "HB origin/pen px", y.value / 10, pen / 10, flush=True)
+	finally:
+		harfbuzz.hb_font_destroy(font)
+		harfbuzz.hb_face_destroy(face)
+		harfbuzz.hb_blob_destroy(blob)
 
 
 def polygon(points):
@@ -38,6 +98,7 @@ def builder(glyphs):
 
 def prepare(directory):
 	prepare_metrics(directory)
+	prepare_crossing(directory)
 	base = polygon([(0, 0), (200, 0), (200, 200), (0, 200)])
 	scaled = Glyph()
 	scaled.numberOfContours = -1
@@ -101,6 +162,31 @@ def prepare(directory):
 		font.save(os.path.join(directory, "vertical-explicit.ttf" if explicit else "vertical-synthesized.ttf"))
 
 
+def prepare_crossing(directory):
+	pen = TTGlyphPen(None)
+	for left, bottom in ((50, 0), (250, 400)):
+		pen.moveTo((left, bottom))
+		pen.lineTo((left + 100, bottom))
+		pen.lineTo((left + 100, bottom + 200))
+		pen.lineTo((left, bottom + 200))
+		pen.closePath()
+	font = builder({".notdef": polygon([]), "crossing": pen.glyph()})
+	font.setupHorizontalMetrics({".notdef": (700, 0), "crossing": (700, 50)})
+	font.setupFvar([("wght", 400, 400, 900, "Weight")], [])
+	font.setupGvar({"crossing": [TupleVariation({"wght": (0, 1, 1)}, [(200, 0)] * 4 + [(-200, 0)] * 4 + [(0, 0)] * 4)]})
+	hvar = newTable("HVAR")
+	hvar.table = otTables.HVAR()
+	hvar.table.Version = 0x10000
+	regions = buildVarRegionList([{"wght": (0, 0.5, 1)}], ["wght"])
+	hvar.table.VarStore = buildVarStore(regions, [buildVarData([0], [[0], [0], [100]])])
+	hvar.table.AdvWidthMap = buildDeltaSetIndexMap([0, 0])
+	hvar.table.LsbMap = buildDeltaSetIndexMap([0, 2])
+	hvar.table.RsbMap = None
+	font.font["HVAR"] = hvar
+	font.font["head"].flags |= 2
+	font.save(os.path.join(directory, "crossing.ttf"))
+
+
 def prepare_metrics(directory):
 	base = polygon([(50, 0), (450, 0), (450, 700), (50, 700)])
 	glyphs = {".notdef": polygon([]), "base": base}
@@ -117,10 +203,17 @@ def prepare_metrics(directory):
 		glyphs[name] = glyph
 	font = builder(glyphs)
 	font.setupHorizontalMetrics({name: (600, 0 if name == ".notdef" else 50) for name in glyphs})
+	font.setupVerticalMetrics({name: (1000, 200) for name in glyphs})
+	font.setupVerticalHeader(ascent=900, descent=-100)
 	font.setupFvar([("wght", 400, 400, 900, "Weight")], [])
-	font.setupGvar({"base": [TupleVariation({"wght": (0, 1, 1)}, [(0, 0)] * 4 + [(100, 0), (300, 0), (0, 0), (0, 0)])]})
+	font.setupGvar({"base": [TupleVariation({"wght": (0, 1, 1)}, [(0, 0)] * 4 + [(100, 0), (300, 0), (0, 100), (0, -100)])]})
 	font.font["head"].flags |= 2
 	font.save(os.path.join(directory, "metrics.ttf"))
+	for name in ("flagged", "nested", "last"):
+		font.font["vmtx"].metrics[name] = (800, 100)
+	font.save(os.path.join(directory, "metrics-default.ttf"))
+	for name in ("flagged", "nested", "last"):
+		font.font["vmtx"].metrics[name] = (1000, 200)
 	hvar = newTable("HVAR")
 	hvar.table = otTables.HVAR()
 	hvar.table.Version = 0x10000
@@ -133,6 +226,21 @@ def prepare_metrics(directory):
 	font.save(os.path.join(directory, "metrics-hvar.ttf"))
 	hvar.table.LsbMap = buildDeltaSetIndexMap([1] * len(glyphs))
 	font.save(os.path.join(directory, "metrics-hvar-lsb.ttf"))
+	del font.font["HVAR"]
+	vvar = newTable("VVAR")
+	vvar.table = otTables.VVAR()
+	vvar.table.Version = 0x10000
+	vvar.table.VarStore = buildVarStore(regions, [buildVarData([0], [[300], [60], [40]])])
+	vvar.table.AdvHeightMap = buildDeltaSetIndexMap([0] * len(glyphs))
+	vvar.table.TsbMap = None
+	vvar.table.BsbMap = None
+	vvar.table.VOrgMap = None
+	font.font["VVAR"] = vvar
+	font.save(os.path.join(directory, "metrics-vvar.ttf"))
+	vvar.table.VOrgMap = buildDeltaSetIndexMap([1] * len(glyphs))
+	font.save(os.path.join(directory, "metrics-vvar-origin.ttf"))
+	vvar.table.TsbMap = buildDeltaSetIndexMap([2] * len(glyphs))
+	font.save(os.path.join(directory, "metrics-vvar-bearing.ttf"))
 
 
 class Vector(ct.Structure):
@@ -175,7 +283,22 @@ def readers(source, converted, mode):
 			# FreeType 2.13's CFF loader scales vertical bearings even with NO_SCALE.
 			# Set an identity 26.6 scale so all returned values stay in design units.
 			assert freetype.FT_Set_Char_Size(face, 0, face.contents.upem, 72, 72) == 0
-		if mode == "metrics":
+		if mode == "crossing":
+			for path, face in zip((source, converted), faces):
+				assert freetype.FT_Set_Char_Size(face, 0, 100 * 64, 72, 72) == 0
+				for weight, expected in zip((400, 525, 650, 775, 900), (5, 10, 15, 10, 5)):
+					coordinates = (ct.c_long * 1)(weight * 65536)
+					assert freetype.FT_Set_Var_Design_Coordinates(face, 1, coordinates) == 0
+					assert freetype.FT_Load_Glyph(face, 1, 2 | 8) == 0
+					slot = face.contents.glyph.contents
+					left = min(slot.outline.points[index].x for index in range(slot.outline.points_count)) / 64
+					assert left == expected, (path, weight, left, expected)
+					# FT_LOAD_RENDER checks the actual bitmap origin independently.
+					assert freetype.FT_Load_Glyph(face, 1, 2 | 4 | 8) == 0
+					slot = face.contents.glyph.contents
+					assert slot.bitmap.width > 0 and slot.left == expected, (path, weight, slot.left)
+					print(os.path.basename(path), weight, "outline/ink left", left, slot.left, flush=True)
+		elif mode.startswith("metrics"):
 			for path, face in zip((source, converted), faces):
 				assert freetype.FT_Set_Char_Size(face, 0, 100 * 64, 72, 72) == 0
 				for weight in (400, 650, 900):
@@ -191,6 +314,14 @@ def readers(source, converted, mode):
 						expected = (5 - 10 * scalar, 60 + 20 * scalar) if inherited else (5, 60)
 						print(os.path.basename(path), weight, glyph, "left/advance", left, advance, flush=True)
 						assert (left, advance) == expected, (path, weight, glyph, left, advance, expected)
+						assert freetype.FT_Load_Glyph(face, glyph, 2 | 8 | 16) == 0
+						vertical_advance = face.contents.glyph.contents.advance.y / 64
+						expected_vertical = 100 + 20 * scalar if inherited else 100
+						if mode.startswith("metrics-vvar"):
+							expected_vertical = 100 + 30 * scalar
+						assert vertical_advance == expected_vertical, (path, weight, glyph, vertical_advance, expected_vertical)
+						print(os.path.basename(path), weight, glyph, "vertical advance", vertical_advance, flush=True)
+			check_vertical_harfbuzz(converted, mode)
 		elif mode.startswith("vertical-"):
 			metrics = []
 			for face in faces:

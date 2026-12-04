@@ -82,6 +82,8 @@ jobs:
 
       - name: Test
         run: go test -count=1 ./...
+      - name: Strict conversion placement and inherited metrics
+        run: go test -count=1 -v -run '^TestIndependent(CrossingPlacement|CompositeMetrics)$' .
 
       - name: Test destination filesystems
         shell: bash

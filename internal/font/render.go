@@ -79,6 +79,20 @@ func NewRenderInstance(source *Font, coordinates map[Tag]float64) (*RenderInstan
 
 	instance.horizontalScalars = renderScalars(horizontal, normalized)
 	phantomAdvances := horizontal == nil && source.HasTable("glyf") && source.HasTable("gvar")
+	defaultInstance := true
+
+	for _, coordinate := range normalized {
+		defaultInstance = defaultInstance && coordinate == 0
+	}
+
+	defaultAdvances := phantomAdvances && defaultInstance
+
+	if defaultAdvances {
+		err = source.defaultAdvances(instance.Advances, metrics)
+		if err != nil {
+			return nil, err
+		}
+	}
 
 	for glyph, metric := range metrics {
 		advance := float64(metric.Advance)
@@ -90,9 +104,11 @@ func NewRenderInstance(source *Font, coordinates map[Tag]float64) (*RenderInstan
 			}
 
 			advance += delta
+		} else if defaultAdvances {
+			advance = instance.Advances[glyph]
 		} else if phantomAdvances {
 			// Without HVAR only gvar's phantom points supply instance advances.
-			phantoms, glyphErr := instance.operation.horizontalPhantoms(uint16(glyph), normalized, nil, 0)
+			phantoms, glyphErr := instance.operation.glyphPhantoms(uint16(glyph), normalized, nil, 0)
 			if glyphErr != nil {
 				return nil, glyphErr
 			}

@@ -88,6 +88,15 @@ func (font *Font) GlyphOffsets() ([]uint32, error) {
 }
 
 func (font *Font) TrueTypeGlyph(glyphID uint16) (*TrueTypeGlyph, error) {
+	data, err := font.glyphData(glyphID)
+	if err != nil {
+		return nil, err
+	}
+
+	return DecodeGlyph(data, font.GlyphCount())
+}
+
+func (font *Font) glyphData(glyphID uint16) ([]byte, error) {
 	if font.flavor != TrueType {
 		return nil, ErrOutlineConversion
 	}
@@ -113,6 +122,10 @@ func (font *Font) TrueTypeGlyph(glyphID uint16) (*TrueTypeGlyph, error) {
 		return nil, fmt.Errorf("%w: loca format", ErrInvalid)
 	}
 
+	return glyphData(glyf, loca, width, glyphID)
+}
+
+func glyphData(glyf, loca []byte, width int, glyphID uint16) ([]byte, error) {
 	if (int(glyphID)+2)*width > len(loca) {
 		return nil, fmt.Errorf("%w: loca length", ErrInvalid)
 	}
@@ -130,7 +143,7 @@ func (font *Font) TrueTypeGlyph(glyphID uint16) (*TrueTypeGlyph, error) {
 		return nil, fmt.Errorf("%w: loca offset", ErrInvalid)
 	}
 
-	return DecodeGlyph(glyf[start:end], font.GlyphCount())
+	return glyf[start:end], nil
 }
 
 func DecodeGlyph(data []byte, glyphCount int) (*TrueTypeGlyph, error) {

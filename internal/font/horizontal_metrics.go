@@ -6,24 +6,46 @@ import (
 	"slices"
 )
 
-func (operation *metricOperation) horizontalPhantoms(glyph uint16, coordinates []float64, region Region, depth int) ([2]Vector, error) {
+func (operation *metricOperation) glyphPhantoms(glyph uint16, coordinates []float64, region Region, depth int) ([4]Vector, error) {
 	if depth > 32 {
-		return [2]Vector{}, fmt.Errorf("%w: composite metrics recursion", ErrInvalid)
+		return [4]Vector{}, fmt.Errorf("%w: composite metrics recursion", ErrInvalid)
 	}
 
 	native, tuples, err := operation.nativeGlyph(glyph)
 	if err != nil {
-		return [2]Vector{}, err
+		return [4]Vector{}, err
 	}
 
 	for _, component := range slices.Backward(native.Components) {
 		if component.Flags&0x200 != 0 {
-			return operation.horizontalPhantoms(component.GlyphID, coordinates, region, depth+1)
+			return operation.glyphPhantoms(component.GlyphID, coordinates, region, depth+1)
 		}
 	}
 
 	deltas := applyGlyphDeltas(native, tuples, coordinates, region)
-	return horizontalGlyphPhantoms(native, operation.metrics[glyph], deltas), nil
+	return operation.nativePhantoms(glyph, native, deltas), nil
+}
+
+func (operation *metricOperation) nativePhantoms(glyph uint16, native *TrueTypeGlyph, deltas []Vector) [4]Vector {
+	metric := operation.metrics[glyph]
+	left := float64(native.Bounds.XMin) - float64(metric.Bearing)
+	phantoms := [4]Vector{{X: left}, {X: left + float64(metric.Advance)}}
+
+	if len(operation.verticalMetrics) > 0 {
+		vertical := operation.verticalMetrics[glyph]
+		top := float64(native.Bounds.YMax) + float64(vertical.Bearing)
+
+		phantoms[2].Y = top
+		phantoms[3].Y = top - float64(vertical.Advance)
+	}
+
+	if len(deltas) >= 4 {
+		for index := range phantoms {
+			phantoms[index] = addVector(phantoms[index], deltas[len(deltas)-4+index])
+		}
+	}
+
+	return phantoms
 }
 
 func (operation *metricOperation) horizontalOrigin(glyph uint16, expanded *expandedGlyph, scalars []float64, region Region) (float64, error) {
@@ -46,18 +68,6 @@ func (operation *metricOperation) horizontalOrigin(glyph uint16, expanded *expan
 	}
 
 	return horizontalMinimum(expanded) - float64(operation.metrics[glyph].Bearing) - delta, err
-}
-
-func horizontalGlyphPhantoms(glyph *TrueTypeGlyph, metric Metric, deltas []Vector) [2]Vector {
-	left := float64(glyph.Bounds.XMin) - float64(metric.Bearing)
-	phantoms := [2]Vector{{X: left}, {X: left + float64(metric.Advance)}}
-
-	if len(deltas) >= 4 {
-		phantoms[0] = addVector(phantoms[0], deltas[len(deltas)-4])
-		phantoms[1] = addVector(phantoms[1], deltas[len(deltas)-3])
-	}
-
-	return phantoms
 }
 
 func horizontalMinimum(expanded *expandedGlyph) float64 {

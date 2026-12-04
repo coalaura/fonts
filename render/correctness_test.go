@@ -59,7 +59,7 @@ func TestCompositeVariableMetrics(t *testing.T) {
 	setRenderTable(t, source, "loca", loca)
 	setRenderTable(t, source, "glyf", glyf)
 
-	err = source.SetMetrics(false, []fonts.Metric{{Advance: 600}, {Advance: 600}, {Advance: 600}, {Advance: 600}, {Advance: 600}})
+	err = source.SetMetrics(false, []fonts.Metric{{Advance: 600}, {Advance: 600}, {Advance: 500}, {Advance: 600}, {Advance: 400}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,6 +93,16 @@ func TestCompositeVariableMetrics(t *testing.T) {
 
 	setRenderTable(t, source, "gvar", gvar)
 
+	defaults := []map[fonts.Tag]float64{nil, {"wght": 400}}
+
+	for _, coordinates := range defaults {
+		defaultFace := newFace(t, source, Options{PixelsPerEm: 100, Coordinates: coordinates})
+
+		for character := 'A'; character <= 'D'; character++ {
+			assertDrawAdvance(t, defaultFace, character, 60)
+		}
+	}
+
 	face := newFace(t, source, Options{PixelsPerEm: 100, Coordinates: map[fonts.Tag]float64{"wght": 900}})
 	wants := map[rune]int{'A': 80, 'B': 80, 'C': 60, 'D': 80}
 
@@ -111,8 +121,10 @@ func TestCompositeVariableMetrics(t *testing.T) {
 
 	face = newFace(t, source, Options{PixelsPerEm: 100, Coordinates: map[fonts.Tag]float64{"wght": 900}})
 
-	for character := range wants {
-		assertDrawAdvance(t, face, character, 69)
+	hvarWants := map[rune]int{'A': 69, 'B': 59, 'C': 69, 'D': 49}
+
+	for character, want := range hvarWants {
+		assertDrawAdvance(t, face, character, want)
 	}
 }
 
