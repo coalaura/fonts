@@ -111,6 +111,10 @@ def contours(font, weight):
 
 
 def check(source, target, mode):
+	harfbuzz = os.environ.get("HB_SHAPE", "hb-shape")
+	version = subprocess.check_output([harfbuzz, "--version"], text=True).splitlines()[0].split()[-1]
+	harfbuzz_version = tuple(int(part) for part in version.split("."))
+	print("HarfBuzz", version, flush=True)
 	freetype = ct.CDLL(ctypes.util.find_library("freetype"))
 	freetype.FT_Init_FreeType.argtypes = [ct.POINTER(ct.c_void_p)]
 	freetype.FT_New_Face.argtypes = [ct.c_void_p, ct.c_char_p, ct.c_long, ct.POINTER(ct.POINTER(Face))]
@@ -168,14 +172,20 @@ def check(source, target, mode):
 				# HarfBuzz's OT metrics use the parent map even for TrueType. Check
 				# both fonts against that independent metric contract, not FreeType's.
 				text = "A" if top else "ABCD"
-				shaped = json.loads(subprocess.check_output([os.environ.get("HB_SHAPE", "hb-shape"), path, text, f"--direction={'ttb' if vertical else 'ltr'}", "--font-size=1000", f"--variations=wght={weight}", "--output-format=json"]))
+				shaped = json.loads(subprocess.check_output([harfbuzz, path, text, "--font-funcs=ot", f"--direction={'ttb' if vertical else 'ltr'}", "--font-size=1000", f"--variations=wght={weight}", "--output-format=json"]))
 				assert len(shaped) == len(text)
 				for glyph, position in enumerate(shaped, 1):
 					delta = 0 if top else 50 if glyph == 4 or (conflict and glyph in (2, 3)) else 100
 					expected = (1000 if vertical else 600) + delta * scalar
 					assert abs(position["ay" if vertical else "ax"] - (-expected if vertical else expected)) <= 1
 					if vertical:
-						assert position["dy"] == -800, (mode, weight, path, position)
+						origin = 800
+						# Before 11.3.0, HarfBuzz derives the TrueType origin from
+						# the varied upper edge plus the mapped TSB. Newer releases
+						# use the native top phantom; CFF2 uses VORG in both versions.
+						if top and index == 0 and harfbuzz_version < (11, 3, 0):
+							origin = max(point[1] for contour in designs[index] for point in contour) + fonts[index]["vmtx"]["tops"][1]
+						assert position["dy"] == -origin, (mode, weight, path, position, origin)
 	finally:
 		for font in fonts:
 			font.close()
