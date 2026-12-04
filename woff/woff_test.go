@@ -297,7 +297,14 @@ func TestInvalidMetadataContent(t *testing.T) {
 	}
 
 	offset := int(binary.BigEndian.Uint32(encoded[24:]))
-	contents := []string{`<metadata version="1.0"/>`, `<metadata version="2.0"/>`, `<metadata version="1.0"><license></metadata>`, `<metadata version="1.0"><unknown/></metadata>`}
+	contents := []string{
+		`<metadata version="1.0"/>`,
+		`<metadata version="2.0"/>`,
+		`<metadata version="1.0"><license></metadata>`,
+		`<metadata version="1.0"><unknown/></metadata>`,
+		`<metadata version="1.0" version="1.0"/>`,
+		`<!DOCTYPE metadata [<!ENTITY loop "&loop;">]><metadata version="1.0"><license><text>&loop;</text></license></metadata>`,
+	}
 
 	var buffer bytes.Buffer
 
@@ -393,13 +400,22 @@ func TestExactZlibLength(t *testing.T) {
 func TestPhysicalTableOrder(t *testing.T) {
 	value := loadFont(t, "SourceSerif4-Regular.otf")
 
-	encoded, err := Encode(value)
+	encoded, err := EncodeWithQuality(value, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	count := int(binary.BigEndian.Uint16(encoded[12:]))
 	result := bytes.Clone(encoded[:44+count*20])
+	offsetSum := uint32(0)
+
+	for index := range count {
+		record := encoded[44+index*20:]
+		offsetSum += binary.BigEndian.Uint32(record[4:]) - uint32(32+count*4)
+	}
+
+	newOffset := uint32(12 + count*16)
+	headOffset := 0
 
 	for index := count - 1; index >= 0; index-- {
 		record := encoded[44+index*20:]
@@ -407,8 +423,19 @@ func TestPhysicalTableOrder(t *testing.T) {
 		length := int(binary.BigEndian.Uint32(record[8:]))
 
 		binary.BigEndian.PutUint32(result[48+index*20:], uint32(len(result)))
+
+		if string(record[:4]) == "head" {
+			headOffset = len(result)
+		}
+
+		offsetSum -= newOffset
+		newOffset += uint32(align4(length))
+
 		result = append(result, encoded[offset:offset+align4(length)]...)
 	}
+
+	adjustment := binary.BigEndian.Uint32(result[headOffset+8:])
+	binary.BigEndian.PutUint32(result[headOffset+8:], adjustment+offsetSum)
 
 	decoded, err := Decode(result)
 	if err != nil {

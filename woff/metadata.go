@@ -46,6 +46,25 @@ var metadataRules = [...]metadataRule{
 // Metadata is optional: schema or XML errors discard only this block, never
 // otherwise valid font tables or private bytes. No external entities are read.
 func validMetadata(data []byte) bool {
+	valid, err := validateMetadata(data)
+
+	return valid && err == nil
+}
+
+func validateMetadata(data []byte) (bool, error) {
+	if !utf8.Valid(data) {
+		return false, nil
+	}
+
+	expanded, err := expandMetadata(data)
+	if err != nil {
+		return false, err
+	}
+
+	return validExpandedMetadata(expanded), nil
+}
+
+func validExpandedMetadata(data []byte) bool {
 	if !utf8.Valid(data) {
 		return false
 	}
@@ -66,6 +85,8 @@ func validMetadata(data []byte) bool {
 		}
 
 		switch element := token.(type) {
+		case xml.Directive:
+			return false
 		case xml.StartElement:
 			index := metadataRuleIndex(element.Name.Local)
 			if element.Name.Space != "" || index < 0 || !validAttributes(element, &metadataRules[index]) {
@@ -119,12 +140,14 @@ func validMetadata(data []byte) bool {
 }
 
 func validAttributes(element xml.StartElement, rule *metadataRule) bool {
-	for index, attribute := range element.Attr {
-		for _, previous := range element.Attr[:index] {
-			if previous.Name == attribute.Name {
-				return false
-			}
+	seen := make(map[xml.Name]struct{}, len(element.Attr))
+
+	for _, attribute := range element.Attr {
+		if _, exists := seen[attribute.Name]; exists {
+			return false
 		}
+
+		seen[attribute.Name] = struct{}{}
 
 		// Namespace declarations are XML syntax, not metadata schema attributes.
 		if attribute.Name.Space == "xmlns" || attribute.Name.Space == "" && attribute.Name.Local == "xmlns" {

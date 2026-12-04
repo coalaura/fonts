@@ -1,0 +1,6 @@
+All documents in this Repository are licensed by contributors
+under the
+W3C Software and Document License
+https://www.w3.org/Consortium/Legal/copyright-software
+
+Source: https://github.com/w3c/woff/blob/c509acda9b5e4b976b1f07d268c47b67e1430047/LICENSE.md

@@ -24,6 +24,7 @@ type Tag string
 type Font struct {
 	flavor       Flavor
 	tables       map[Tag][]byte
+	tableOrder   []Tag
 	metadata     []byte
 	privateData  []byte
 	majorVersion uint16
@@ -71,6 +72,7 @@ func (font *Font) Clone() *Font {
 	result.SetWOFFMetadata(font.metadata, font.privateData)
 	result.majorVersion = font.majorVersion
 	result.minorVersion = font.minorVersion
+	result.tableOrder = slices.Clone(font.tableOrder)
 
 	return result
 }
@@ -90,6 +92,33 @@ func (font *Font) Tags() []Tag {
 func (font *Font) HasTable(tag Tag) bool {
 	_, exists := font.tables[tag]
 	return exists
+}
+
+// TableOrder returns surviving source tables in physical order, followed by new
+// tables in tag order. Fonts without a source layout use tag order throughout.
+func (font *Font) TableOrder() []Tag {
+	result := make([]Tag, 0, len(font.tables))
+	seen := make(map[Tag]bool, len(font.tables))
+
+	for _, tag := range font.tableOrder {
+		if font.HasTable(tag) && !seen[tag] {
+			result = append(result, tag)
+			seen[tag] = true
+		}
+	}
+
+	for _, tag := range font.Tags() {
+		if !seen[tag] {
+			result = append(result, tag)
+		}
+	}
+
+	return result
+}
+
+// SetTableOrder records the physical layout of a decoded container.
+func (font *Font) SetTableOrder(tags []Tag) {
+	font.tableOrder = slices.Clone(tags)
 }
 
 func (font *Font) Table(tag Tag) ([]byte, bool) {

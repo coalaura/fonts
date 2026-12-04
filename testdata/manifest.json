@@ -2,6 +2,60 @@
     "schema": 1,
     "regressions": [
         {
+            "file": "regressions/woff1/validsfnt-001.otf",
+            "upstream": "https://github.com/w3c/woff/blob/c509acda9b5e4b976b1f07d268c47b67e1430047/woff1/tests/AuthoringTool/Tests/xhtml1/validsfnt-001.otf",
+            "sha256": "56d1f6d122424879f1386c779bf6ff13ebcbafd575a318c285e9fdbe44883f3d",
+            "bytes": 1856,
+            "license": "W3C",
+            "license_file": "licenses/w3c-woff.txt",
+            "upstream_license": "https://github.com/w3c/woff/blob/c509acda9b5e4b976b1f07d268c47b67e1430047/LICENSE.md"
+        },
+        {
+            "file": "regressions/woff1/validsfnt-002.ttf",
+            "upstream": "https://github.com/w3c/woff/blob/c509acda9b5e4b976b1f07d268c47b67e1430047/woff1/tests/AuthoringTool/Tests/xhtml1/validsfnt-002.ttf",
+            "sha256": "f17ae1007d3f56d6886ce318981d0f94e5c71ddec2c4324abbf0395bc848cf36",
+            "bytes": 3616,
+            "license": "W3C",
+            "license_file": "licenses/w3c-woff.txt",
+            "upstream_license": "https://github.com/w3c/woff/blob/c509acda9b5e4b976b1f07d268c47b67e1430047/LICENSE.md"
+        },
+        {
+            "file": "regressions/woff1/invalidsfnt-checksum-001.otf",
+            "upstream": "https://github.com/w3c/woff/blob/c509acda9b5e4b976b1f07d268c47b67e1430047/woff1/tests/AuthoringTool/Tests/xhtml1/invalidsfnt-checksum-001.otf",
+            "sha256": "8309729314fe4714ac119d896e39064f6f93d32a068b9674c560f8288ac4ff99",
+            "bytes": 1856,
+            "license": "W3C",
+            "license_file": "licenses/w3c-woff.txt",
+            "upstream_license": "https://github.com/w3c/woff/blob/c509acda9b5e4b976b1f07d268c47b67e1430047/LICENSE.md"
+        },
+        {
+            "file": "regressions/woff1/invalidsfnt-checksum-002.otf",
+            "upstream": "https://github.com/w3c/woff/blob/c509acda9b5e4b976b1f07d268c47b67e1430047/woff1/tests/AuthoringTool/Tests/xhtml1/invalidsfnt-checksum-002.otf",
+            "sha256": "1430a2dbd6aec1f552d6aa3e663ba0f5a492ce0d81b737fc53569e35f998015b",
+            "bytes": 1856,
+            "license": "W3C",
+            "license_file": "licenses/w3c-woff.txt",
+            "upstream_license": "https://github.com/w3c/woff/blob/c509acda9b5e4b976b1f07d268c47b67e1430047/LICENSE.md"
+        },
+        {
+            "file": "regressions/woff1/directory-origCheckSum-001.woff",
+            "upstream": "https://github.com/w3c/woff/blob/c509acda9b5e4b976b1f07d268c47b67e1430047/woff1/tests/Format/Tests/xhtml1/directory-origCheckSum-001.woff",
+            "sha256": "4bc355ada1052ec65bb8808a4486598691308adb104492c4d4726a9a8f03a254",
+            "bytes": 1344,
+            "license": "W3C",
+            "license_file": "licenses/w3c-woff.txt",
+            "upstream_license": "https://github.com/w3c/woff/blob/c509acda9b5e4b976b1f07d268c47b67e1430047/LICENSE.md"
+        },
+        {
+            "file": "regressions/woff1/directory-origCheckSum-002.woff",
+            "upstream": "https://github.com/w3c/woff/blob/c509acda9b5e4b976b1f07d268c47b67e1430047/woff1/tests/Format/Tests/xhtml1/directory-origCheckSum-002.woff",
+            "sha256": "2bc2907523373d7312342f4170f4bd7488d5291d07f293c801e720c31d0294e3",
+            "bytes": 1344,
+            "license": "W3C",
+            "license_file": "licenses/w3c-woff.txt",
+            "upstream_license": "https://github.com/w3c/woff/blob/c509acda9b5e4b976b1f07d268c47b67e1430047/LICENSE.md"
+        },
+        {
             "file": "regressions/static/NotoSansMongolian-Regular.ttf",
             "upstream": "https://github.com/google/fonts/blob/659809eda7ec80537c26fcc286990c183a71dab0/ofl/notosansmongolian/NotoSansMongolian-Regular.ttf",
             "sha256": "caea465b44ff4a2c0ab7bc4a2da4abcb1cf10658d70c5e49f08c9e07ae589c3a",

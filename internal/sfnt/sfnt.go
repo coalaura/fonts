@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math/bits"
+	"slices"
 	"sort"
 
 	"github.com/coalaura/fonts/internal/font"
@@ -15,6 +16,7 @@ import (
 type span struct {
 	start uint32
 	end   uint32
+	tag   font.Tag
 }
 
 type sharedTable struct {
@@ -27,7 +29,16 @@ func Decode(data []byte) (*font.Font, error) {
 		return nil, font.ErrCollection
 	}
 
-	return decodeAt(data, 0)
+	value, err := decodeAt(data, 0)
+	if err != nil {
+		return nil, err
+	}
+
+	if Checksum(data) != 0xb1b0afba {
+		return nil, fmt.Errorf("%w: SFNT head.checkSumAdjustment", font.ErrInvalid)
+	}
+
+	return value, nil
 }
 
 func DecodeCollection(data []byte) (*font.Collection, error) {
@@ -107,7 +118,8 @@ func Encode(value *font.Font) ([]byte, error) {
 	offset := 12 + len(tags)*16
 	headOffset := 0
 
-	for index, tag := range tags {
+	for _, tag := range withoutSignature(value.TableOrder()) {
+		index, _ := slices.BinarySearch(tags, tag)
 		table := tables[index]
 
 		if tag == "head" {
@@ -223,6 +235,16 @@ func Checksum(data []byte) uint32 {
 	return sum
 }
 
+// HeaderChecksum is the checksum of a canonical single-face SFNT offset table.
+func HeaderChecksum(flavor font.Flavor, count int) uint32 {
+	var header [12]byte
+
+	binary.BigEndian.PutUint32(header[:], uint32(flavor))
+	putDirectoryHeader(header[:], count)
+
+	return Checksum(header[:])
+}
+
 func decodeAt(data []byte, offset int) (*font.Font, error) {
 	if len(data) > font.MaxSize {
 		return nil, font.ErrLimit
@@ -272,19 +294,30 @@ func decodeAt(data []byte, offset int) (*font.Font, error) {
 		}
 
 		tables[tag] = data[start : start+length]
+		checksum := Checksum(tables[tag])
+
+		if tag == "head" && length >= 12 {
+			checksum -= binary.BigEndian.Uint32(tables[tag][8:])
+		}
+
+		if checksum != binary.BigEndian.Uint32(record[4:]) {
+			return nil, fmt.Errorf("%w: SFNT %s checksum", font.ErrInvalid, tag)
+		}
 
 		total += int(length)
 		if total > font.MaxSize {
 			return nil, font.ErrLimit
 		}
 
-		if length > 0 {
-			spans = append(spans, span{start: uint32(start), end: uint32(start + length)})
-		}
+		spans = append(spans, span{start: uint32(start), end: uint32(start + length), tag: tag})
 	}
 
 	sort.Slice(spans, func(left, right int) bool {
-		return spans[left].start < spans[right].start
+		if spans[left].start != spans[right].start {
+			return spans[left].start < spans[right].start
+		}
+
+		return spans[left].end < spans[right].end
 	})
 
 	for index := 1; index < len(spans); index++ {
@@ -294,6 +327,13 @@ func decodeAt(data []byte, offset int) (*font.Font, error) {
 	}
 
 	result := font.FromTables(flavor, tables)
+	order := make([]font.Tag, len(spans))
+
+	for index, span := range spans {
+		order[index] = span.tag
+	}
+
+	result.SetTableOrder(order)
 
 	err := result.Validate()
 	if err != nil {

@@ -18,6 +18,7 @@ type Codec struct{}
 
 type tableEntry struct {
 	tag      font.Tag
+	index    int
 	offset   int
 	stored   int
 	length   int
@@ -65,6 +66,7 @@ func Decode(data []byte) (*font.Font, error) {
 
 		entry := &entries[index]
 		entry.tag = font.Tag(record[:4])
+		entry.index = index
 		entry.offset = font.BoundedUint32(record[4:])
 		entry.stored = font.BoundedUint32(record[8:])
 
@@ -155,6 +157,9 @@ func Decode(data []byte) (*font.Font, error) {
 	}
 
 	tables := make(map[font.Tag][]byte, count)
+	order := make([]font.Tag, 0, count)
+	sfntOffset := uint32(12 + count*16)
+	sfntChecksum := sfnt.HeaderChecksum(font.Flavor(binary.BigEndian.Uint32(data[4:])), count)
 
 	for _, entry := range entries {
 		table := data[entry.offset : entry.offset+entry.stored]
@@ -179,9 +184,17 @@ func Decode(data []byte) (*font.Font, error) {
 		}
 
 		tables[entry.tag] = table
+		order = append(order, entry.tag)
+		sfntChecksum += sfnt.Checksum([]byte(entry.tag)) + entry.checksum + sfntOffset + uint32(entry.length) + sfnt.Checksum(table)
+		sfntOffset += uint32(align4(entry.length))
+	}
+
+	if sfntChecksum != 0xb1b0afba {
+		return nil, fmt.Errorf("%w: WOFF head.checkSumAdjustment", font.ErrInvalid)
 	}
 
 	value := font.FromTables(flavor, tables)
+	value.SetTableOrder(order)
 
 	err := value.Validate()
 	if err != nil {
@@ -195,7 +208,16 @@ func Decode(data []byte) (*font.Font, error) {
 
 	if metaOffset != 0 {
 		metadata, err = decompress(data[metaOffset:metaOffset+metaLength], int(metaOriginal))
-		if err != nil || !validMetadata(metadata) {
+		valid := false
+
+		if err == nil {
+			valid, err = validateMetadata(metadata)
+			if err != nil {
+				return nil, err
+			}
+		}
+
+		if !valid {
 			metadata = nil
 		}
 	}
@@ -218,6 +240,10 @@ func Encode(value *font.Font) ([]byte, error) {
 // EncodeWithQuality accepts levels 0 through 9. Tables are stored raw unless
 // compression makes them smaller; metadata always uses zlib framing.
 func EncodeWithQuality(value *font.Font, quality int) ([]byte, error) {
+	return encodeWithLimit(value, quality, font.MaxSize)
+}
+
+func encodeWithLimit(value *font.Font, quality, limit int) ([]byte, error) {
 	if quality < 0 || quality > 9 {
 		return nil, fmt.Errorf("%w: WOFF quality must be between 0 and 9", font.ErrInvalid)
 	}
@@ -233,22 +259,31 @@ func EncodeWithQuality(value *font.Font, quality int) ([]byte, error) {
 	}
 
 	metadata, private := value.WOFFMetadata()
-	if len(metadata) != 0 && !validMetadata(metadata) {
-		return nil, fmt.Errorf("%w: WOFF metadata XML", font.ErrInvalid)
+	if len(metadata) != 0 {
+		valid, err := validateMetadata(metadata)
+		if err != nil {
+			return nil, err
+		}
+
+		if !valid {
+			return nil, fmt.Errorf("%w: WOFF metadata XML", font.ErrInvalid)
+		}
 	}
 
-	if uint64(len(encoded))+uint64(len(metadata))+uint64(len(private)) > font.MaxSize {
+	if uint64(len(encoded))+uint64(len(metadata))+uint64(len(private)) > uint64(limit) {
 		return nil, font.ErrLimit
 	}
 
 	count := int(binary.BigEndian.Uint16(encoded[4:]))
 
-	capacity := len(encoded) + 32 + count*4
-	if capacity > font.MaxSize {
+	headerSize := 44 + count*20
+	if headerSize > limit {
 		return nil, font.ErrLimit
 	}
 
-	result := make([]byte, 44+count*20, capacity)
+	capacity := min(len(encoded)+32+count*4, limit)
+
+	result := make([]byte, headerSize, capacity)
 	copy(result, "wOFF")
 	copy(result[4:], encoded[:4])
 	binary.BigEndian.PutUint16(result[12:], uint16(count))
@@ -266,10 +301,20 @@ func EncodeWithQuality(value *font.Font, quality int) ([]byte, error) {
 		return nil, err
 	}
 
-	for index := range count {
+	entries := make([]tableEntry, count)
+
+	for index := range entries {
 		record := encoded[12+index*16:]
-		offset := int(binary.BigEndian.Uint32(record[8:]))
-		length := int(binary.BigEndian.Uint32(record[12:]))
+		entries[index] = tableEntry{index: index, offset: int(binary.BigEndian.Uint32(record[8:])), length: int(binary.BigEndian.Uint32(record[12:])), stored: int(binary.BigEndian.Uint32(record[12:]))}
+	}
+
+	slices.SortFunc(entries, compareEntries)
+
+	for _, entry := range entries {
+		index := entry.index
+		record := encoded[12+index*16:]
+		offset := entry.offset
+		length := entry.length
 		table := encoded[offset : offset+length]
 		stored := table
 
@@ -282,6 +327,10 @@ func EncodeWithQuality(value *font.Font, quality int) ([]byte, error) {
 			if buffer.Len() < length {
 				stored = buffer.Bytes()
 			}
+		}
+
+		if align4(len(stored)) > limit-len(result) {
+			return nil, font.ErrLimit
 		}
 
 		directory := result[44+index*20:]
@@ -301,7 +350,7 @@ func EncodeWithQuality(value *font.Font, quality int) ([]byte, error) {
 			return nil, err
 		}
 
-		if buffer.Len() > font.MaxSize-len(result) {
+		if buffer.Len() > limit-len(result) {
 			return nil, font.ErrLimit
 		}
 
@@ -313,7 +362,7 @@ func EncodeWithQuality(value *font.Font, quality int) ([]byte, error) {
 
 	if len(private) != 0 {
 		offset := align4(len(result))
-		if len(private) > font.MaxSize-offset {
+		if len(private) > limit-offset {
 			return nil, font.ErrLimit
 		}
 

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"compress/zlib"
 	"encoding/binary"
 	"path/filepath"
 	"slices"
@@ -20,7 +21,7 @@ func TestBuiltCLIWOFF(t *testing.T) {
 	source := filepath.Join("..", "..", "testdata", "source-serif-4", "SourceSerif4Variable-Roman.otf")
 	value := decodeCLIFile(t, source)
 
-	metadata := []byte(`<metadata version="1.0"><license><text>license</text></license></metadata>`)
+	metadata := []byte(`<?xml version="1.0"?><!DOCTYPE metadata [<!ENTITY owner "Example &amp; Company"><!ENTITY license "Licensed by &owner;">]><metadata version="1.0"><license><text>&license;</text></license></metadata>`)
 	private := []byte{8, 6, 4}
 
 	value.SetWOFFMetadata(metadata, private)
@@ -150,11 +151,96 @@ func TestBuiltCLIWOFF(t *testing.T) {
 		assertMissing(t, filepath.Join(directory, "signed.woff2"))
 	})
 
+	t.Run("source checksums", func(t *testing.T) {
+		names := []string{"invalidsfnt-checksum-001.otf", "invalidsfnt-checksum-002.otf", "directory-origCheckSum-001.woff", "directory-origCheckSum-002.woff"}
+		modes := []bool{false, true}
+
+		for _, name := range names {
+			for _, strict := range modes {
+				directory := t.TempDir()
+				input := filepath.Join("..", "..", "testdata", "regressions", "woff1", name)
+				arguments := []string{"convert", "--to", "woff", "--out-dir", directory}
+
+				if strict {
+					arguments = append(arguments, "--strict")
+				}
+
+				arguments = append(arguments, input)
+
+				_, stderr := runCLI(t, binary, false, arguments...)
+				if !strings.Contains(stderr, "checksum") && !strings.Contains(stderr, "checkSumAdjustment") {
+					t.Fatalf("missing checksum failure: %s", stderr)
+				}
+
+				assertMissing(t, filepath.Join(directory, strings.TrimSuffix(name, filepath.Ext(name))+".woff"))
+			}
+		}
+	})
+
+	t.Run("strict unpreservable metadata", func(t *testing.T) {
+		metadata := []byte(`<!DOCTYPE metadata [<!ENTITY external SYSTEM "https://invalid.example/license">]><metadata version="1.0"><license><text>&external;</text></license></metadata>`)
+		value.SetWOFFMetadata(metadata, nil)
+
+		encoded, err := woff2.Encode(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		directory := t.TempDir()
+		input := filepath.Join(directory, "external.woff2")
+
+		writeCLIFile(t, input, encoded)
+		runCLI(t, binary, false, "convert", "--to", "woff", "--strict", input)
+
+		assertMissing(t, filepath.Join(directory, "external.woff"))
+
+		value.SetWOFFMetadata(nil, nil)
+
+		encoded, err = woff.Encode(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		directory = t.TempDir()
+		input = filepath.Join(directory, "external.woff")
+
+		writeCLIFile(t, input, appendWOFFMetadata(t, encoded, metadata))
+		runCLI(t, binary, false, "convert", "--to", "woff2", "--strict", input)
+
+		assertMissing(t, filepath.Join(directory, "external.woff2"))
+	})
+
 	help, _ := runCLI(t, binary, true, "convert", "--help")
 	if !strings.Contains(help, "woff-quality") || !strings.Contains(help, "woff or woff2") {
 		t.Fatal("WOFF missing from help")
 	}
 
+}
+
+func appendWOFFMetadata(t *testing.T, data, metadata []byte) []byte {
+	t.Helper()
+
+	var buffer bytes.Buffer
+
+	writer := zlib.NewWriter(&buffer)
+
+	_, err := writer.Write(metadata)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = writer.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	binary.BigEndian.PutUint32(data[24:], uint32(len(data)))
+	binary.BigEndian.PutUint32(data[28:], uint32(buffer.Len()))
+	binary.BigEndian.PutUint32(data[32:], uint32(len(metadata)))
+	data = append(data, buffer.Bytes()...)
+	binary.BigEndian.PutUint32(data[8:], uint32(len(data)))
+
+	return data
 }
 
 func addWOFFSignature(t *testing.T, data []byte) []byte {
@@ -183,6 +269,14 @@ func addWOFFSignature(t *testing.T, data []byte) []byte {
 
 	for index := range records {
 		copy(data[44+index*20:], records[index][:])
+
+		if string(records[index][:4]) == "head" {
+			offset := int(binary.BigEndian.Uint32(records[index][4:])) + 8
+			adjustment := binary.BigEndian.Uint32(data[offset:])
+			adjustment += binary.BigEndian.Uint32([]byte("STAT")) - binary.BigEndian.Uint32([]byte("DSIG"))
+
+			binary.BigEndian.PutUint32(data[offset:], adjustment)
+		}
 	}
 
 	return data
