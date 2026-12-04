@@ -29,7 +29,7 @@ func Decode(data []byte) (*font.Font, error) {
 		return nil, font.ErrCollection
 	}
 
-	value, err := decodeAt(data, 0)
+	value, err := decodeAt(data, 0, true)
 	if err != nil {
 		return nil, err
 	}
@@ -65,7 +65,7 @@ func DecodeCollection(data []byte) (*font.Collection, error) {
 	for index := range collection.Fonts {
 		offset := font.BoundedUint32(data[12+index*4:])
 
-		decoded, err := decodeAt(data, offset)
+		decoded, err := decodeAt(data, offset, false)
 		if err != nil {
 			return nil, fmt.Errorf("face %d: %w", index, err)
 		}
@@ -112,7 +112,7 @@ func Encode(value *font.Font) ([]byte, error) {
 	}
 
 	result := make([]byte, size)
-	binary.BigEndian.PutUint32(result, uint32(value.Flavor()))
+	binary.BigEndian.PutUint32(result, value.SFNTSignature())
 	putDirectoryHeader(result, len(tags))
 
 	offset := 12 + len(tags)*16
@@ -245,7 +245,7 @@ func HeaderChecksum(flavor font.Flavor, count int) uint32 {
 	return Checksum(header[:])
 }
 
-func decodeAt(data []byte, offset int) (*font.Font, error) {
+func decodeAt(data []byte, offset int, standalone bool) (*font.Font, error) {
 	if len(data) > font.MaxSize {
 		return nil, font.ErrLimit
 	}
@@ -257,11 +257,7 @@ func decodeAt(data []byte, offset int) (*font.Font, error) {
 	header := data[offset:]
 
 	flavor := font.Flavor(binary.BigEndian.Uint32(header))
-	if flavor == 0x74727565 {
-		flavor = font.TrueType
-	}
-
-	if flavor != font.TrueType && flavor != font.CFF {
+	if flavor != font.TrueType && flavor != font.CFF && flavor != 0x74727565 {
 		return nil, fmt.Errorf("%w: SFNT flavor %08x", font.ErrUnsupported, flavor)
 	}
 
@@ -272,11 +268,19 @@ func decodeAt(data []byte, offset int) (*font.Font, error) {
 
 	tables := make(map[font.Tag][]byte, count)
 	spans := make([]span, 0, count)
-	total := 0
+
+	var (
+		total            int
+		directoryChanged bool
+	)
 
 	for index := range count {
 		record := header[12+index*16:]
+
 		tag := font.Tag(record[:4])
+		if index > 0 && tag <= font.Tag(header[12+(index-1)*16:16+(index-1)*16]) {
+			directoryChanged = true
+		}
 
 		start := uint64(binary.BigEndian.Uint32(record[8:]))
 		length := uint64(binary.BigEndian.Uint32(record[12:]))
@@ -334,6 +338,46 @@ func decodeAt(data []byte, offset int) (*font.Font, error) {
 	}
 
 	result.SetTableOrder(order)
+
+	if standalone {
+		end := 12 + count*16
+		paddingChanged := false
+
+		for _, span := range spans {
+			if int(span.start) != end {
+				paddingChanged = true
+			}
+
+			end = align4(int(span.end))
+			if end > len(data) {
+				paddingChanged = true
+
+				continue
+			}
+
+			for _, padding := range data[span.end:end] {
+				if padding != 0 {
+					paddingChanged = true
+				}
+			}
+		}
+
+		paddingChanged = paddingChanged || end != len(data)
+
+		if directoryChanged || paddingChanged {
+			changes := make([]string, 0, 2)
+
+			if directoryChanged {
+				changes = append(changes, "normalized SFNT directory ordering")
+			}
+
+			if paddingChanged {
+				changes = append(changes, "normalized SFNT table padding")
+			}
+
+			result.SetSFNTLayoutChanges(changes)
+		}
+	}
 
 	err := result.Validate()
 	if err != nil {

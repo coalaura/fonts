@@ -38,6 +38,42 @@
             "upstream_license": "https://github.com/w3c/woff/blob/c509acda9b5e4b976b1f07d268c47b67e1430047/LICENSE.md"
         },
         {
+            "file": "regressions/woff1/invalidsfnt-directory-order-001.otf",
+            "upstream": "https://github.com/w3c/woff/blob/c509acda9b5e4b976b1f07d268c47b67e1430047/woff1/tests/AuthoringTool/Tests/xhtml1/invalidsfnt-directory-order-001.otf",
+            "sha256": "12a6da820f113f7f63b2a44e7b3f87c5ed0f1a89c69529444fb9446b15ff76fd",
+            "bytes": 1856,
+            "license": "W3C",
+            "license_file": "licenses/w3c-woff.txt",
+            "upstream_license": "https://github.com/w3c/woff/blob/c509acda9b5e4b976b1f07d268c47b67e1430047/LICENSE.md"
+        },
+        {
+            "file": "regressions/woff1/invalidsfnt-padding-002.otf",
+            "upstream": "https://github.com/w3c/woff/blob/c509acda9b5e4b976b1f07d268c47b67e1430047/woff1/tests/AuthoringTool/Tests/xhtml1/invalidsfnt-padding-002.otf",
+            "sha256": "ce2dfb428b1e0fbf348f2ba076a3f6a32703b342aab59a14d4fd56cbc79c2d95",
+            "bytes": 1887,
+            "license": "W3C",
+            "license_file": "licenses/w3c-woff.txt",
+            "upstream_license": "https://github.com/w3c/woff/blob/c509acda9b5e4b976b1f07d268c47b67e1430047/LICENSE.md"
+        },
+        {
+            "file": "regressions/woff1/invalidsfnt-padding-003.otf",
+            "upstream": "https://github.com/w3c/woff/blob/c509acda9b5e4b976b1f07d268c47b67e1430047/woff1/tests/AuthoringTool/Tests/xhtml1/invalidsfnt-padding-003.otf",
+            "sha256": "c787413f7b75e7dc310e049639584c15e1d8e82ccca950e3ec59478d9649d24c",
+            "bytes": 1860,
+            "license": "W3C",
+            "license_file": "licenses/w3c-woff.txt",
+            "upstream_license": "https://github.com/w3c/woff/blob/c509acda9b5e4b976b1f07d268c47b67e1430047/LICENSE.md"
+        },
+        {
+            "file": "regressions/woff1/invalidsfnt-padding-004.otf",
+            "upstream": "https://github.com/w3c/woff/blob/c509acda9b5e4b976b1f07d268c47b67e1430047/woff1/tests/AuthoringTool/Tests/xhtml1/invalidsfnt-padding-004.otf",
+            "sha256": "1277f617283ab142d084aa50722193e0a144ac7c33e9ea2b40e2529ec8b1f1b3",
+            "bytes": 1860,
+            "license": "W3C",
+            "license_file": "licenses/w3c-woff.txt",
+            "upstream_license": "https://github.com/w3c/woff/blob/c509acda9b5e4b976b1f07d268c47b67e1430047/LICENSE.md"
+        },
+        {
             "file": "regressions/woff1/directory-origCheckSum-001.woff",
             "upstream": "https://github.com/w3c/woff/blob/c509acda9b5e4b976b1f07d268c47b67e1430047/woff1/tests/Format/Tests/xhtml1/directory-origCheckSum-001.woff",
             "sha256": "4bc355ada1052ec65bb8808a4486598691308adb104492c4d4726a9a8f03a254",

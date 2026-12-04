@@ -22,13 +22,15 @@ type Tag string
 // Font owns its tables. Accessors return independent data, and setters copy
 // their inputs. A Font may be read concurrently, but edits require exclusion.
 type Font struct {
-	flavor       Flavor
-	tables       map[Tag][]byte
-	tableOrder   []Tag
-	metadata     []byte
-	privateData  []byte
-	majorVersion uint16
-	minorVersion uint16
+	flavor        Flavor
+	signature     uint32
+	layoutChanges []string
+	tables        map[Tag][]byte
+	tableOrder    []Tag
+	metadata      []byte
+	privateData   []byte
+	majorVersion  uint16
+	minorVersion  uint16
 }
 
 type Collection struct {
@@ -62,8 +64,29 @@ func (font *Font) Flavor() Flavor {
 	return font.flavor
 }
 
+// SFNTSignature retains the source signature independently of the outline flavor.
+func (font *Font) SFNTSignature() uint32 {
+	if font.signature != 0 {
+		return font.signature
+	}
+
+	return uint32(font.flavor)
+}
+
+// SFNTLayoutChanges reports source layout details that an SFNT rebuild normalizes.
+func (font *Font) SFNTLayoutChanges() []string {
+	return slices.Clone(font.layoutChanges)
+}
+
+// SetSFNTLayoutChanges records diagnostics while source offsets are available.
+func (font *Font) SetSFNTLayoutChanges(changes []string) {
+	font.layoutChanges = slices.Clone(changes)
+}
+
 func (font *Font) Clone() *Font {
 	result := New(font.flavor)
+	result.signature = font.signature
+	result.layoutChanges = slices.Clone(font.layoutChanges)
 
 	for tag, data := range font.tables {
 		result.tables[tag] = append([]byte(nil), data...)
@@ -297,6 +320,11 @@ func ValidateSize(value *Font) error {
 // FromTables copies decoded tables without treating them as edits.
 func FromTables(flavor Flavor, tables map[Tag][]byte) *Font {
 	font := New(flavor)
+	font.signature = uint32(flavor)
+
+	if flavor == 0x74727565 {
+		font.flavor = TrueType
+	}
 
 	for tag, data := range tables {
 		font.tables[tag] = append([]byte(nil), data...)

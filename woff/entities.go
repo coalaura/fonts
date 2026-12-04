@@ -165,17 +165,13 @@ func expandMetadata(data []byte) ([]byte, error) {
 
 	for {
 		start := decoder.InputOffset()
+		if bytes.HasPrefix(data[start:], []byte("<!DOCTYPE")) {
+			end, err := metadataDoctypeEnd(data[start:])
+			if err != nil {
+				return metadataExpansionError(err)
+			}
 
-		token, err := decoder.RawToken()
-		if err != nil {
-			return data, nil
-		}
-
-		switch token := token.(type) {
-		case xml.StartElement:
-			return data, nil
-		case xml.Directive:
-			entities, err := parseMetadataEntities(string(token))
+			entities, err := parseMetadataEntities(string(data[start+2 : start+int64(end)-1]))
 			if err != nil {
 				return metadataExpansionError(err)
 			}
@@ -185,14 +181,82 @@ func expandMetadata(data []byte) ([]byte, error) {
 			output.Grow(len(data))
 			output.Write(data[:start])
 
-			err = entities.expand(&output, string(data[decoder.InputOffset():]), 0, 0)
+			err = entities.expand(&output, string(data[start+int64(end):]), 0, 0)
 			if err != nil {
 				return metadataExpansionError(err)
 			}
 
 			return output.Bytes(), nil
 		}
+
+		token, err := decoder.RawToken()
+		if err != nil {
+			return data, nil
+		}
+
+		switch token.(type) {
+		case xml.StartElement:
+			return data, nil
+		case xml.Directive:
+			return nil, nil
+		}
 	}
+}
+
+// encoding/xml counts angle brackets inside DTD processing instructions as
+// declarations. Scan the original bytes so PI contents cannot hide the DTD end.
+func metadataDoctypeEnd(data []byte) (int, error) {
+	var (
+		quote  byte
+		subset bool
+	)
+
+	for offset := len("<!DOCTYPE"); offset < len(data); offset++ {
+		character := data[offset]
+
+		if quote != 0 {
+			if character == quote {
+				quote = 0
+			}
+
+			continue
+		}
+
+		rest := data[offset:]
+		if bytes.HasPrefix(rest, []byte("<?")) || bytes.HasPrefix(rest, []byte("<!--")) {
+			suffix := []byte("?>")
+			prefix := 2
+
+			if rest[1] == '!' {
+				suffix = []byte("-->")
+				prefix = 4
+			}
+
+			end := bytes.Index(rest[prefix:], suffix)
+			if end < 0 {
+				return 0, font.ErrInvalid
+			}
+
+			offset += prefix + end + len(suffix) - 1
+
+			continue
+		}
+
+		switch character {
+		case '\'', '"':
+			quote = character
+		case '[':
+			subset = true
+		case ']':
+			subset = false
+		case '>':
+			if !subset {
+				return offset + 1, nil
+			}
+		}
+	}
+
+	return 0, font.ErrInvalid
 }
 
 func parseMetadataEntities(directive string) (*metadataEntities, error) {
@@ -262,6 +326,24 @@ func parseMetadataEntities(directive string) (*metadataEntities, error) {
 			}
 
 			rest = rest[7+end:]
+
+			continue
+		}
+
+		if strings.HasPrefix(rest, "<?") {
+			decoder := xml.NewDecoder(strings.NewReader(rest))
+
+			token, err := decoder.RawToken()
+			if err != nil {
+				return nil, font.ErrInvalid
+			}
+
+			instruction, ok := token.(xml.ProcInst)
+			if !ok || strings.EqualFold(instruction.Target, "xml") {
+				return nil, font.ErrInvalid
+			}
+
+			rest = rest[decoder.InputOffset():]
 
 			continue
 		}

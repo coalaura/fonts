@@ -12,6 +12,10 @@ import (
 
 func TestMetadata(t *testing.T) {
 	valid := []string{
+		`<?xml version="1.0"?><!DOCTYPE metadata [<?license retain XML?><!ENTITY license "All rights reserved.">]><metadata version="1.0"><license><text>&license;</text></license></metadata>`,
+		`<!DOCTYPE metadata [<?license keep?>]><metadata version="1.0"><license><text>License</text></license></metadata>`,
+		`<!DOCTYPE metadata [<?before < > ] [ ' " &undefined;?><!ENTITY license "License"><?after?><!ENTITY owner "Owner">]><metadata version="1.0"><license><text>&license; &owner;</text></license></metadata>`,
+		`<!DOCTYPE metadata [<!-- ] > <?ignored?> --><!ENTITY license "License"><?after ] > [ < '?>]><metadata version="1.0"><license><text>&license;</text></license></metadata>`,
 		`<!DOCTYPE metadata [<!ENTITY owner "Example &amp; Company"><!ENTITY license "Licensed by &owner;">]><metadata version="1.0"><license><text>&license;</text></license></metadata>`,
 		`<!DOCTYPE metadata [<!ENTITY text "<span>License</span>">]><metadata version="1.0"><license><text>&text;</text></license></metadata>`,
 		`<!DOCTYPE metadata [<!ENTITY text "&#60;span>License&#60;/span>">]><metadata version="1.0"><license><text>&text;</text></license></metadata>`,
@@ -31,6 +35,10 @@ func TestMetadata(t *testing.T) {
 	}
 
 	invalid := []string{
+		`<!DOCTYPE metadata [<?xml version="1.0"?>]><metadata version="1.0"/>`,
+		`<!DOCTYPE metadata [<?XML?>]><metadata version="1.0"/>`,
+		`<!DOCTYPE metadata [<??>]><metadata version="1.0"/>`,
+		`<!DOCTYPE metadata [<?license missing-end>]><metadata version="1.0"/>`,
 		`<!DOCTYPE metadata [nonsense]><metadata version="1.0"/>`,
 		`<!DOCTYPE metadata [<!ENTITY name"value">]><metadata version="1.0"/>`,
 		"<!DOCTYPE metadata [<!ENTITY unused '\xff'>]><metadata version=\"1.0\"/>",
@@ -86,6 +94,8 @@ func TestMetadataEntityLimits(t *testing.T) {
 	}
 
 	external := []string{
+		`<!DOCTYPE metadata [<?license keep?><!ELEMENT metadata EMPTY>]><metadata version="1.0"/>`,
+		`<!DOCTYPE metadata [<?license keep?><!ENTITY % license "License">]><metadata version="1.0"/>`,
 		`<!DOCTYPE metadata [<!ENTITY external SYSTEM "file:///etc/passwd">]><metadata version="1.0"><license><text>&external;</text></license></metadata>`,
 		`<!DOCTYPE metadata SYSTEM "https://invalid.example/never-fetch.dtd"><metadata version="1.0"><license><text>&external;</text></license></metadata>`,
 	}

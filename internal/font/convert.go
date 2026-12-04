@@ -171,6 +171,8 @@ func (font *Font) convert(flavor Flavor, options ConvertOptions) (*Font, *Conver
 	}
 
 	result.flavor = flavor
+	result.signature = uint32(flavor)
+
 	maximumRegions := 0
 
 	for _, outline := range outlines {

@@ -534,7 +534,7 @@ func encodeFonts(fonts []*font.Font, collection bool, quality int) ([]byte, erro
 			}
 		}
 
-		faces[index] = faceEntry{flavor: value.Flavor(), indices: make([]uint16, 0, len(tags))}
+		faces[index] = faceEntry{flavor: font.Flavor(value.SFNTSignature()), indices: make([]uint16, 0, len(tags))}
 
 		for _, tag := range tags {
 			if len(entries) >= 65535 {
@@ -643,7 +643,8 @@ func encodeFonts(fonts []*font.Font, collection bool, quality int) ([]byte, erro
 
 	result := make([]byte, 48, 48+len(directory)+len(compressed))
 	copy(result, "wOF2")
-	flavor := uint32(fonts[0].Flavor())
+
+	flavor := fonts[0].SFNTSignature()
 
 	if collection {
 		flavor = collectionFlavor

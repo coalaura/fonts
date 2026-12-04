@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/coalaura/fonts/internal/sfnt"
 	"github.com/coalaura/fonts/woff"
 	"github.com/coalaura/fonts/woff2"
 )
@@ -178,36 +179,141 @@ func TestBuiltCLIWOFF(t *testing.T) {
 	})
 
 	t.Run("strict unpreservable metadata", func(t *testing.T) {
-		metadata := []byte(`<!DOCTYPE metadata [<!ENTITY external SYSTEM "https://invalid.example/license">]><metadata version="1.0"><license><text>&external;</text></license></metadata>`)
-		value.SetWOFFMetadata(metadata, nil)
-
-		encoded, err := woff2.Encode(value)
-		if err != nil {
-			t.Fatal(err)
+		examples := []string{
+			`<!DOCTYPE metadata [<!ENTITY external SYSTEM "https://invalid.example/license">]><metadata version="1.0"><license><text>&external;</text></license></metadata>`,
+			`<!DOCTYPE metadata [<?license keep?><!ELEMENT metadata EMPTY>]><metadata version="1.0"/>`,
 		}
 
-		directory := t.TempDir()
-		input := filepath.Join(directory, "external.woff2")
+		for _, example := range examples {
+			metadata := []byte(example)
+			value.SetWOFFMetadata(metadata, nil)
 
-		writeCLIFile(t, input, encoded)
-		runCLI(t, binary, false, "convert", "--to", "woff", "--strict", input)
+			encoded, err := woff2.Encode(value)
+			if err != nil {
+				t.Fatal(err)
+			}
 
-		assertMissing(t, filepath.Join(directory, "external.woff"))
+			directory := t.TempDir()
+			input := filepath.Join(directory, "unsupported.woff2")
+
+			writeCLIFile(t, input, encoded)
+
+			_, stderr := runCLI(t, binary, false, "convert", "--to", "woff", "--strict", input)
+			if !strings.Contains(stderr, "fonts: unsupported font operation") {
+				t.Fatalf("valid unsupported XML reported as malformed: %s", stderr)
+			}
+
+			assertMissing(t, filepath.Join(directory, "unsupported.woff"))
+
+			value.SetWOFFMetadata(nil, nil)
+
+			encoded, err = woff.Encode(value)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			directory = t.TempDir()
+			input = filepath.Join(directory, "unsupported.woff")
+
+			writeCLIFile(t, input, appendWOFFMetadata(t, encoded, metadata))
+
+			_, stderr = runCLI(t, binary, false, "convert", "--to", "woff2", "--strict", input)
+			if !strings.Contains(stderr, "fonts: unsupported font operation") {
+				t.Fatalf("valid unsupported XML reported as malformed: %s", stderr)
+			}
+
+			assertMissing(t, filepath.Join(directory, "unsupported.woff2"))
+		}
+	})
+
+	t.Run("DTD processing instruction metadata", func(t *testing.T) {
+		metadata := []byte(`<?xml version="1.0"?><!DOCTYPE metadata [<?license retain XML?><!ENTITY license "All rights reserved.">]><metadata version="1.0"><license><text>&license;</text></license></metadata>`)
+		if len(metadata) != 181 {
+			t.Fatalf("license regression must contain 181 bytes, got %d", len(metadata))
+		}
 
 		value.SetWOFFMetadata(nil, nil)
 
-		encoded, err = woff.Encode(value)
+		encoded, err := woff.Encode(value)
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		directory = t.TempDir()
-		input = filepath.Join(directory, "external.woff")
-
+		input := filepath.Join(t.TempDir(), "license.woff")
 		writeCLIFile(t, input, appendWOFFMetadata(t, encoded, metadata))
-		runCLI(t, binary, false, "convert", "--to", "woff2", "--strict", input)
 
-		assertMissing(t, filepath.Join(directory, "external.woff2"))
+		formats := []string{"woff2", "woff"}
+
+		for _, format := range formats {
+			directory := t.TempDir()
+
+			_, stderr := runCLI(t, binary, true, "convert", "--to", format, "--strict", "--out-dir", directory, input)
+			if stderr != "" {
+				t.Fatalf("valid metadata reported as loss: %s", stderr)
+			}
+
+			input = filepath.Join(directory, "license."+format)
+
+			actual, _ := decodeCLIFile(t, input).WOFFMetadata()
+			if !bytes.Equal(actual, metadata) {
+				t.Fatalf("%s metadata changed: got %q, want %q", format, actual, metadata)
+			}
+		}
+	})
+
+	t.Run("source layout normalization", func(t *testing.T) {
+		names := []string{"invalidsfnt-padding-002.otf", "invalidsfnt-padding-003.otf", "invalidsfnt-padding-004.otf", "invalidsfnt-directory-order-001.otf"}
+		formats := []string{"woff", "woff2"}
+
+		for _, name := range names {
+			for _, format := range formats {
+				directory := t.TempDir()
+				input := filepath.Join("..", "..", "testdata", "regressions", "woff1", name)
+				output := filepath.Join(directory, strings.TrimSuffix(name, ".otf")+"."+format)
+
+				_, stderr := runCLI(t, binary, false, "convert", "--to", format, "--strict", "--out-dir", directory, input)
+				if !strings.Contains(stderr, "normalized SFNT") || !strings.Contains(stderr, "strict conversion refused") {
+					t.Fatalf("%s: missing strict layout loss: %s", name, stderr)
+				}
+
+				assertMissing(t, output)
+
+				_, stderr = runCLI(t, binary, true, "convert", "--to", format, "--out-dir", directory, input)
+				if !strings.Contains(stderr, "normalized SFNT") {
+					t.Fatalf("%s: missing normalization warning: %s", name, stderr)
+				}
+
+				decodeCLIFile(t, output)
+			}
+		}
+	})
+
+	t.Run("legacy true signature", func(t *testing.T) {
+		source := legacyCLITrueType(t)
+		input := filepath.Join(t.TempDir(), "legacy.ttf")
+
+		writeCLIFile(t, input, source)
+
+		directory := t.TempDir()
+
+		_, stderr := runCLI(t, binary, true, "convert", "--to", "woff", "--strict", "--out-dir", directory, input)
+		if stderr != "" {
+			t.Fatalf("valid physical order reported as loss: %s", stderr)
+		}
+
+		input = filepath.Join(directory, "legacy.woff")
+
+		encoded := readCLIFile(t, input)
+		if string(encoded[4:8]) != "true" {
+			t.Fatal("legacy WOFF signature lost")
+		}
+
+		directory = t.TempDir()
+		runCLI(t, binary, true, "convert", "--to", "ttf", "--strict", "--out-dir", directory, input)
+
+		if !bytes.Equal(readCLIFile(t, filepath.Join(directory, "legacy.ttf")), source) {
+			t.Fatal("legacy SFNT bytes changed")
+		}
 	})
 
 	help, _ := runCLI(t, binary, true, "convert", "--help")
@@ -215,6 +321,26 @@ func TestBuiltCLIWOFF(t *testing.T) {
 		t.Fatal("WOFF missing from help")
 	}
 
+}
+
+func legacyCLITrueType(t *testing.T) []byte {
+	t.Helper()
+
+	source := readCLIFile(t, filepath.Join("..", "..", "testdata", "regressions", "woff1", "validsfnt-002.ttf"))
+	copy(source, "true")
+
+	count := int(binary.BigEndian.Uint16(source[4:]))
+
+	for index := range count {
+		record := source[12+index*16:]
+		if string(record[:4]) == "head" {
+			offset := int(binary.BigEndian.Uint32(record[8:])) + 8
+			clear(source[offset : offset+4])
+			binary.BigEndian.PutUint32(source[offset:], 0xb1b0afba-sfnt.Checksum(source))
+		}
+	}
+
+	return source
 }
 
 func appendWOFFMetadata(t *testing.T, data, metadata []byte) []byte {

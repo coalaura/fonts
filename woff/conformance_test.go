@@ -52,6 +52,10 @@ func TestW3CPhysicalOrderRoundTrip(t *testing.T) {
 				t.Fatal("fixture must have physical order different from directory order")
 			}
 
+			if len(value.SFNTLayoutChanges()) != 0 {
+				t.Fatalf("valid physical order reported as normalization: %v", value.SFNTLayoutChanges())
+			}
+
 			for _, quality := range qualities {
 				encoded, err := EncodeWithQuality(value.Clone(), quality)
 				if err != nil {
@@ -67,6 +71,97 @@ func TestW3CPhysicalOrderRoundTrip(t *testing.T) {
 				if err != nil || !bytes.Equal(source, result) {
 					t.Fatalf("quality %d: SFNT bytes changed: %v", quality, err)
 				}
+			}
+		})
+	}
+}
+
+func TestLegacyTrueSignature(t *testing.T) {
+	source := w3cFixture(t, "validsfnt-002.ttf")
+	copy(source, "true")
+
+	count := int(binary.BigEndian.Uint16(source[4:]))
+
+	for index := range count {
+		record := source[12+index*16:]
+		if string(record[:4]) == "head" {
+			offset := int(binary.BigEndian.Uint32(record[8:])) + 8
+			clear(source[offset : offset+4])
+			binary.BigEndian.PutUint32(source[offset:], 0xb1b0afba-sfnt.Checksum(source))
+		}
+	}
+
+	value, err := sfnt.Decode(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if value.Flavor() != font.TrueType || value.SFNTSignature() != 0x74727565 {
+		t.Fatal("legacy signature and logical flavor conflated")
+	}
+
+	qualities := []int{0, 6, 9}
+
+	for _, quality := range qualities {
+		encoded, err := EncodeWithQuality(value.Clone(), quality)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if string(encoded[4:8]) != "true" {
+			t.Fatal("legacy WOFF signature lost")
+		}
+
+		decoded, err := Decode(encoded)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		result, err := sfnt.Encode(decoded.Clone())
+		if err != nil || !bytes.Equal(source, result) {
+			t.Fatalf("quality %d: legacy SFNT bytes changed: %v", quality, err)
+		}
+	}
+
+	created := font.New(font.TrueType)
+	if created.SFNTSignature() != 0x00010000 {
+		t.Fatal("new TrueType font has a legacy signature")
+	}
+}
+
+func TestW3CLayoutNormalization(t *testing.T) {
+	names := []string{"invalidsfnt-padding-002.otf", "invalidsfnt-padding-003.otf", "invalidsfnt-padding-004.otf", "invalidsfnt-directory-order-001.otf"}
+
+	for _, name := range names {
+		t.Run(name, func(t *testing.T) {
+			value, err := sfnt.Decode(w3cFixture(t, name))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			changes := value.Clone().SFNTLayoutChanges()
+			if len(changes) != 1 {
+				t.Fatalf("missing source layout change: %v", changes)
+			}
+
+			encoded, err := Encode(value)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			decoded, err := Decode(encoded)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			result, err := sfnt.Encode(decoded)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			normalized, err := sfnt.Decode(result)
+			if err != nil || len(normalized.SFNTLayoutChanges()) != 0 {
+				t.Fatalf("normalized output has layout changes: %v", err)
 			}
 		})
 	}

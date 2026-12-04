@@ -45,11 +45,7 @@ func Decode(data []byte) (*font.Font, error) {
 	}
 
 	flavor := font.Flavor(binary.BigEndian.Uint32(data[4:]))
-	if flavor == 0x74727565 {
-		flavor = font.TrueType
-	}
-
-	if flavor != font.TrueType && flavor != font.CFF {
+	if flavor != font.TrueType && flavor != font.CFF && flavor != 0x74727565 {
 		return nil, fmt.Errorf("%w: WOFF flavor %08x", font.ErrUnsupported, flavor)
 	}
 

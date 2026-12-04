@@ -183,6 +183,8 @@ func convertFileWithQuality(job conversion, format string, strict bool, stderr i
 	}
 
 	losses := make([]string, 0, 4)
+	losses = append(losses, font.SFNTLayoutChanges()...)
+
 	metadata, private := font.WOFFMetadata()
 
 	if format != "woff" && format != "woff2" {
