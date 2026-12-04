@@ -7,8 +7,6 @@ import (
 	"slices"
 )
 
-const paritySamples = 16
-
 type parityPoint struct {
 	x float64
 	y float64
@@ -20,13 +18,19 @@ type parityEdge struct {
 	slope float64
 }
 
+type parityCrossing struct {
+	x     float64
+	slope float64
+}
+
 // Parity must be evaluated before averaging coverage: folding a pixel's
 // accumulated winding coverage loses self-intersections within that pixel.
-// Scanlines use exact horizontal coverage and stratified vertical samples.
+// Split rows at vertices and edge intersections, then integrate the linear
+// boundaries exactly. Even a stroke thinner than a subpixel sample survives.
 type parityRasterizer struct {
 	edges     []parityEdge
 	active    []parityEdge
-	crossings []float64
+	crossings []parityCrossing
 	coverage  []float64
 	current   parityPoint
 	start     parityPoint
@@ -66,7 +70,7 @@ func (raster *parityRasterizer) cubeTo(firstX, firstY, secondX, secondY, endX, e
 	firstError := math.Hypot(firstX-(2*start.x+endX)/3, firstY-(2*start.y+endY)/3)
 	secondError := math.Hypot(secondX-(start.x+2*endX)/3, secondY-(start.y+2*endY)/3)
 
-	if max(firstError, secondError) <= 0.03125 || depth == 16 {
+	if max(firstError, secondError) <= 0.0625 || depth == 16 {
 		raster.lineTo(endX, endY)
 
 		return
@@ -103,7 +107,7 @@ func (raster *parityRasterizer) draw(mask *image.Alpha) {
 	}
 
 	if cap(raster.crossings) < len(raster.edges) {
-		raster.crossings = make([]float64, 0, len(raster.edges))
+		raster.crossings = make([]parityCrossing, 0, len(raster.edges))
 	}
 
 	slices.SortFunc(raster.edges, compareParityEdges)
@@ -113,78 +117,136 @@ func (raster *parityRasterizer) draw(mask *image.Alpha) {
 
 	for row := range mask.Rect.Dy() {
 		clear(raster.coverage)
-		// Keep only edges intersecting this pixel row; curved outlines can have
-		// many flattened edges, but each subscanline usually crosses very few.
-		active := raster.active[:0]
 
-		for _, edge := range raster.active {
-			if edge.end.y > float64(row) {
-				active = append(active, edge)
-			}
-		}
-
-		for next < len(raster.edges) && raster.edges[next].start.y < float64(row+1) {
-			active = append(active, raster.edges[next])
-			next++
-		}
-
-		raster.active = active
-
-		for sample := range paritySamples {
-			position := float64(row) + (float64(sample)+0.5)/paritySamples
-			raster.crossings = raster.crossings[:0]
+		for bottom := float64(row); bottom < float64(row+1); {
+			// Sweep vertex events rather than rescanning every flattened edge
+			// in the row at every interval. Only currently live edges participate.
+			active := raster.active[:0]
+			top := float64(row + 1)
 
 			for _, edge := range raster.active {
-				if position >= edge.start.y && position < edge.end.y {
-					crossing := edge.start.x + (position-edge.start.y)*edge.slope
-					raster.crossings = append(raster.crossings, crossing)
+				if edge.end.y > bottom {
+					active = append(active, edge)
+					top = min(top, edge.end.y)
 				}
 			}
 
-			slices.Sort(raster.crossings)
+			for next < len(raster.edges) && raster.edges[next].start.y <= bottom {
+				edge := raster.edges[next]
+				if edge.end.y > bottom {
+					active = append(active, edge)
+					top = min(top, edge.end.y)
+				}
+
+				next++
+			}
+
+			if next < len(raster.edges) {
+				top = min(top, raster.edges[next].start.y)
+			}
+
+			raster.active = active
+
+			for index, edge := range active {
+				for _, other := range active[:index] {
+					if edge.slope == other.slope {
+						continue
+					}
+
+					left := edge.start.x + (bottom-edge.start.y)*edge.slope
+					right := other.start.x + (bottom-other.start.y)*other.slope
+
+					intersection := bottom + (right-left)/(edge.slope-other.slope)
+					if intersection > bottom+1e-10 && intersection < top {
+						top = intersection
+					}
+				}
+			}
+
+			height := top - bottom
+			position := (top + bottom) / 2
+			raster.crossings = raster.crossings[:0]
+
+			for _, edge := range raster.active {
+				crossing := edge.start.x + (position-edge.start.y)*edge.slope
+				raster.crossings = append(raster.crossings, parityCrossing{x: crossing, slope: edge.slope})
+			}
+
+			slices.SortFunc(raster.crossings, compareParityCrossings)
 
 			for index := 0; index+1 < len(raster.crossings); index += 2 {
-				left := max(0, raster.crossings[index])
-				right := min(float64(width), raster.crossings[index+1])
-				raster.cover(left, right)
+				left := raster.crossings[index]
+				right := raster.crossings[index+1]
+				raster.coverEdge(left.x-left.slope*height/2, left.x+left.slope*height/2, height)
+				raster.coverEdge(right.x-right.slope*height/2, right.x+right.slope*height/2, -height)
 			}
+
+			bottom = top
 		}
 
 		coverage := 0.0
 
 		for column, delta := range raster.coverage[:width] {
 			coverage += delta
-			mask.Pix[row*mask.Stride+column] = uint8(math.Round(max(0, min(1, coverage/paritySamples)) * 255))
+			mask.Pix[row*mask.Stride+column] = uint8(math.Round(max(0, min(1, coverage)) * 255))
 		}
 	}
 }
 
-func (raster *parityRasterizer) cover(left, right float64) {
-	if left >= right {
+func (raster *parityRasterizer) coverEdge(start, end, height float64) {
+	left := min(start, end)
+	right := max(start, end)
+	width := len(raster.coverage) - 1
+	first := max(0, min(width, int(math.Floor(left))))
+	last := max(0, min(width, int(math.Ceil(right))))
+	previous := 0.0
+
+	if first+1 == last && left >= 0 && right <= float64(width) {
+		coverage := height * (float64(last) - (left+right)/2)
+		raster.coverage[first] += coverage
+		raster.coverage[last] += height - coverage
+
 		return
 	}
 
-	first := int(left)
-	last := int(math.Ceil(right)) - 1
+	if right-left < 1e-10 {
+		position := max(0, min(float64(width), (left+right)/2))
+		column := int(position)
+		fraction := position - float64(column)
+		raster.coverage[column] += height * (1 - fraction)
 
-	if first == last {
-		raster.coverage[first] += right - left
-		raster.coverage[first+1] -= right - left
+		if column < width {
+			raster.coverage[column+1] += height * fraction
+		}
 
 		return
 	}
 
-	// Difference accumulation makes each span constant-time, independent of
-	// its width. A single prefix sum resolves all subscanlines of the row.
-	firstCoverage := float64(first+1) - left
-	lastCoverage := right - float64(last)
+	// Integrate the area to the right of a linear edge. Difference storage
+	// makes fully covered interior spans constant-time regardless of width.
+	for column := first; column < last; column++ {
+		low := max(left, float64(column))
+		high := min(right, float64(column+1))
+		area := max(0, min(right, float64(column))-left)
 
-	raster.coverage[first] += firstCoverage
-	raster.coverage[first+1] += 1 - firstCoverage
-	raster.coverage[last] += lastCoverage - 1
-	raster.coverage[last+1] -= lastCoverage
+		if high > low {
+			area += (high - low) * (float64(column+1) - (low+high)/2)
+		}
+
+		coverage := height * area / (right - left)
+		raster.coverage[column] += coverage - previous
+		previous = coverage
+	}
+
+	if last <= width {
+		raster.coverage[last] += height - previous
+	}
 }
 
 func compareParityEdges(left, right parityEdge) int {
 	return cmp.Compare(left.start.y, right.start.y)
+}
+
+func compareParityCrossings(left, right parityCrossing) int {
+	return cmp.Compare(left.x, right.x)
 }

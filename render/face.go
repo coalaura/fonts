@@ -182,7 +182,9 @@ func (face *Face) GlyphBounds(character rune) (fixed.Rectangle26_6, fixed.Int26_
 }
 
 // GlyphAdvance returns a prepared horizontal advance without loading an outline
-// or rasterizing a mask.
+// or rasterizing a mask. Fractional design units are retained until rounding to
+// 26.6 pixels, unlike fonts.Font.MetricsAt, which returns whole font units.
+// Use this advance for both drawing and measurement.
 func (face *Face) GlyphAdvance(character rune) (fixed.Int26_6, bool) {
 	glyph, ok := face.characters[character]
 	if !ok || glyph == 0 {

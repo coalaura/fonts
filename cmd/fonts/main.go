@@ -22,9 +22,18 @@ func main() {
 func command() *cli.Command {
 	return &cli.Command{
 		Name:    "fonts",
-		Usage:   "Convert TrueType, OpenType, WOFF and WOFF2 fonts",
+		Usage:   "Convert fonts and render PNG type specimens",
 		Version: version,
 		Commands: []*cli.Command{
+			{
+				Name:      "render",
+				Usage:     "Render a PNG type specimen from same-family font files",
+				ArgsUsage: "FONT [COMPANION...]",
+				Flags: []cli.Flag{
+					&cli.StringFlag{Name: "output", Aliases: []string{"o"}, Usage: "PNG path (default: beside the primary font)"},
+				},
+				Action: renderCommand,
+			},
 			{
 				Name:      "convert",
 				Usage:     "Convert one or more font files",

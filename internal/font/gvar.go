@@ -12,6 +12,10 @@ type glyphTuple struct {
 }
 
 func (font *Font) glyphTuples(glyphID uint16, pointCount int) ([]glyphTuple, error) {
+	return font.glyphTuplesAt(glyphID, pointCount, nil)
+}
+
+func (font *Font) glyphTuplesAt(glyphID uint16, pointCount int, coordinates []float64) ([]glyphTuple, error) {
 	data, exists := font.tables["gvar"]
 	if !exists {
 		return nil, nil
@@ -85,10 +89,13 @@ func (font *Font) glyphTuples(glyphID uint16, pointCount int) ([]glyphTuple, err
 		}
 	}
 
-	result := make([]glyphTuple, count)
+	result := make([]glyphTuple, 0, count)
+
+	var regionBuffer [256]RegionAxis
+
 	offset = 4
 
-	for index := range result {
+	for range count {
 		if offset > serializedOffset-4 {
 			return nil, fmt.Errorf("%w: gvar tuple header", ErrInvalid)
 		}
@@ -96,15 +103,15 @@ func (font *Font) glyphTuples(glyphID uint16, pointCount int) ([]glyphTuple, err
 		size := int(binary.BigEndian.Uint16(block[offset:]))
 		tupleIndex := binary.BigEndian.Uint16(block[offset+2:])
 		offset += 4
-		peak := make([]float64, axes)
+		region := regionBuffer[:axes]
 
 		if tupleIndex&0x8000 != 0 {
 			if axes > (serializedOffset-offset)/2 {
 				return nil, fmt.Errorf("%w: gvar peak tuple", ErrInvalid)
 			}
 
-			for axis := range peak {
-				peak[axis] = f2dot14(block[offset+axis*2:])
+			for axis := range region {
+				region[axis].Peak = f2dot14(block[offset+axis*2:])
 			}
 
 			offset += axes * 2
@@ -114,16 +121,14 @@ func (font *Font) glyphTuples(glyphID uint16, pointCount int) ([]glyphTuple, err
 				return nil, fmt.Errorf("%w: gvar shared tuple index", ErrInvalid)
 			}
 
-			for axis := range peak {
-				peak[axis] = f2dot14(data[sharedOffset+(shared*axes+axis)*2:])
+			for axis := range region {
+				region[axis].Peak = f2dot14(data[sharedOffset+(shared*axes+axis)*2:])
 			}
 		}
 
-		tuple := &result[index]
-		tuple.region = make(Region, axes)
-
-		for axis, value := range peak {
-			tuple.region[axis] = RegionAxis{Start: min(0, value), Peak: value, End: max(0, value)}
+		for axis := range region {
+			value := region[axis].Peak
+			region[axis] = RegionAxis{Start: min(0, value), Peak: value, End: max(0, value)}
 		}
 
 		if tupleIndex&0x4000 != 0 {
@@ -131,9 +136,9 @@ func (font *Font) glyphTuples(glyphID uint16, pointCount int) ([]glyphTuple, err
 				return nil, fmt.Errorf("%w: gvar intermediate tuple", ErrInvalid)
 			}
 
-			for axis := range tuple.region {
-				tuple.region[axis].Start = f2dot14(block[offset+axis*2:])
-				tuple.region[axis].End = f2dot14(block[offset+(axes+axis)*2:])
+			for axis := range region {
+				region[axis].Start = f2dot14(block[offset+axis*2:])
+				region[axis].End = f2dot14(block[offset+(axes+axis)*2:])
 			}
 
 			offset += axes * 4
@@ -145,6 +150,16 @@ func (font *Font) glyphTuples(glyphID uint16, pointCount int) ([]glyphTuple, err
 
 		payload := serialized[:size]
 		serialized = serialized[size:]
+
+		// Rendering needs only active tuples. Keep header/range validation, but
+		// avoid allocating and decoding packed deltas that cannot contribute.
+		if coordinates != nil && Region(region).Scalar(coordinates) == 0 {
+			continue
+		}
+
+		result = append(result, glyphTuple{region: append(Region(nil), region...)})
+
+		tuple := &result[len(result)-1]
 		tuple.points = sharedPoints
 
 		if tupleIndex&0x2000 != 0 {

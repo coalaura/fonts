@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math"
+	"slices"
 )
 
 // RenderInstance holds immutable font-wide decoding data for a rendering face.
@@ -58,6 +59,37 @@ func (instance *RenderInstance) Outline(glyph uint16) (*Outline, error) {
 	return outline, nil
 }
 
+func (instance *RenderInstance) horizontalPhantoms(glyph uint16, depth int) ([2]Vector, error) {
+	if depth > 32 {
+		return [2]Vector{}, fmt.Errorf("%w: composite metrics recursion", ErrInvalid)
+	}
+
+	native, tuples, err := instance.operation.nativeGlyph(glyph)
+	if err != nil {
+		return [2]Vector{}, err
+	}
+
+	// The last USE_MY_METRICS component supplies untransformed phantom points,
+	// including when that component inherits its own metrics recursively.
+	for _, component := range slices.Backward(native.Components) {
+		if component.Flags&0x200 != 0 {
+			return instance.horizontalPhantoms(component.GlyphID, depth+1)
+		}
+	}
+
+	metric := instance.operation.metrics[glyph]
+	left := float64(native.Bounds.XMin) - float64(metric.Bearing)
+	phantoms := [2]Vector{{X: left}, {X: left + float64(metric.Advance)}}
+
+	deltas := applyGlyphDeltas(native, tuples, instance.normalized, nil)
+	if len(deltas) >= 4 {
+		phantoms[0] = addVector(phantoms[0], deltas[len(deltas)-4])
+		phantoms[1] = addVector(phantoms[1], deltas[len(deltas)-3])
+	}
+
+	return phantoms, nil
+}
+
 func NewRenderInstance(source *Font, coordinates map[Tag]float64) (*RenderInstance, error) {
 	normalized, err := source.NormalizeCoordinates(coordinates)
 	if err != nil {
@@ -75,7 +107,7 @@ func NewRenderInstance(source *Font, coordinates map[Tag]float64) (*RenderInstan
 	}
 
 	instance := &RenderInstance{
-		operation:  metricOperation{font: source, metrics: metrics, horizontal: horizontal},
+		operation:  metricOperation{font: source, metrics: metrics, horizontal: horizontal, coordinates: normalized},
 		normalized: normalized,
 		Advances:   make([]float64, len(metrics)),
 	}
@@ -109,15 +141,12 @@ func NewRenderInstance(source *Font, coordinates map[Tag]float64) (*RenderInstan
 			advance += delta
 		} else if variable && source.HasTable("glyf") && source.HasTable("gvar") {
 			// Without HVAR only gvar's phantom points supply instance advances.
-			native, tuples, glyphErr := instance.operation.nativeGlyph(uint16(glyph))
+			phantoms, glyphErr := instance.horizontalPhantoms(uint16(glyph), 0)
 			if glyphErr != nil {
 				return nil, glyphErr
 			}
 
-			deltas := applyGlyphDeltas(native, tuples, normalized, nil)
-			if len(deltas) >= 4 {
-				advance += deltas[len(deltas)-3].X - deltas[len(deltas)-4].X
-			}
+			advance = phantoms[1].X - phantoms[0].X
 		}
 
 		if advance < 0 || advance > 65535 || math.IsNaN(advance) {

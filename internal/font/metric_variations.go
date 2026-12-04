@@ -15,9 +15,12 @@ type metricOperation struct {
 	verticalOrigins bool
 	glyphs          []*TrueTypeGlyph
 	tuples          [][]glyphTuple
+	coordinates     []float64
 }
 
-// MetricsAt returns instance advances and bearings in font units.
+// MetricsAt returns instance advances and bearings rounded to whole font units.
+// For drawing and measurement, render.Face.GlyphAdvance retains fractional
+// design units until conversion to 26.6 pixel coordinates.
 func (font *Font) MetricsAt(vertical bool, coordinates map[Tag]float64) ([]Metric, error) {
 	metrics, err := font.Metrics(vertical)
 	if err != nil {
@@ -349,7 +352,7 @@ func (operation *metricOperation) nativeGlyph(glyphID uint16) (*TrueTypeGlyph, [
 		count = len(glyph.Components)
 	}
 
-	tuples, err := operation.font.glyphTuples(glyphID, count+4)
+	tuples, err := operation.font.glyphTuplesAt(glyphID, count+4, operation.coordinates)
 	if err != nil {
 		return nil, nil, err
 	}

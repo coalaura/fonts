@@ -9,9 +9,10 @@ import (
 )
 
 type benchmarkFixture struct {
-	name  string
-	path  string
-	first rune
+	name        string
+	path        string
+	first       rune
+	coordinates map[fonts.Tag]float64
 }
 
 func BenchmarkFace(b *testing.B) {
@@ -20,6 +21,8 @@ func BenchmarkFace(b *testing.B) {
 		{name: "CFF", path: "../testdata/source-serif-4/SourceSerif4-Regular.otf", first: 'A'},
 		{name: "CFF2", path: "../testdata/source-serif-4/SourceSerif4Variable-Roman.otf", first: 'A'},
 		{name: "CJK", path: os.Getenv("FONTS_CJK_BENCHMARK"), first: '\u4e2d'},
+		{name: "RobotoDefault", path: "../testdata/regressions/variable/RobotoFlex.ttf", first: 'A'},
+		{name: "RobotoHeavy", path: "../testdata/regressions/variable/RobotoFlex.ttf", first: 'A', coordinates: map[fonts.Tag]float64{"wght": 900}},
 	}
 
 	for _, fixture := range fixtures {
@@ -42,7 +45,7 @@ func BenchmarkFace(b *testing.B) {
 				b.ReportAllocs()
 
 				for b.Loop() {
-					face, err := NewFace(source, Options{PixelsPerEm: 100})
+					face, err := NewFace(source, Options{PixelsPerEm: 100, Coordinates: fixture.coordinates})
 					if err != nil {
 						b.Fatal(err)
 					}
@@ -51,7 +54,7 @@ func BenchmarkFace(b *testing.B) {
 				}
 			})
 
-			face, err := NewFace(source, Options{PixelsPerEm: 100})
+			face, err := NewFace(source, Options{PixelsPerEm: 100, Coordinates: fixture.coordinates})
 			if err != nil {
 				b.Fatal(err)
 			}

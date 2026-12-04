@@ -34,9 +34,24 @@ Download a prebuilt signed binary for Linux, macOS or Windows (`amd64` and `arm6
 
 ```sh
 fonts convert --to <ttf|otf|woff|woff2> [--out-dir DIR] [--woff-quality N] [--woff2-quality N] [--strict] FILE...
+fonts render FONT [COMPANION...] [-o PATH]
 ```
 
 ### Examples
+
+Render a self-contained PNG type specimen beside the input as `ComicCode.png`:
+
+```sh
+fonts render ComicCode.otf
+```
+
+Compare same-family companion styles on one sheet:
+
+```sh
+fonts render ComicCode-Regular.otf ComicCode-Italic.otf -o comic-code.png
+```
+
+Rendering accepts TTF, OTF, WOFF1 and WOFF2. The first font is the primary face; companions must share its family name. Variable fonts show their default and contrasting axis settings, using named instances when available. The opaque 1600 px-wide sheet grows to fit its content, with a glyph repertoire replacing prose for limited-coverage fonts. `-o` (or `--output`) selects the PNG path; existing files are never overwritten.
 
 Convert a font to WOFF2 beside the input file:
 
