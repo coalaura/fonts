@@ -1,6 +1,9 @@
 package woff
 
 import (
+	"bytes"
+	"compress/zlib"
+	"encoding/binary"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -35,6 +38,10 @@ func TestMetadata(t *testing.T) {
 	}
 
 	invalid := []string{
+		`<!DOCTYPE metadata [<!ENTITY logo SYSTEM "logo.png" NDATA>]><metadata version="1.0"/>`,
+		`<!DOCTYPE metadata [<!ENTITY logo SYSTEM "logo.png" NDATA image extra>]><metadata version="1.0"/>`,
+		`<!DOCTYPE metadata [<!ENTITY logo SYSTEM "logo.png"NDATA image>]><metadata version="1.0"/>`,
+		`<!DOCTYPE metadata [<!ENTITY logo "logo.png" NDATA image>]><metadata version="1.0"/>`,
 		`<!DOCTYPE metadata [<?xml version="1.0"?>]><metadata version="1.0"/>`,
 		`<!DOCTYPE metadata [<?XML?>]><metadata version="1.0"/>`,
 		`<!DOCTYPE metadata [<??>]><metadata version="1.0"/>`,
@@ -73,6 +80,65 @@ func TestMetadata(t *testing.T) {
 		valid, err := validateMetadata([]byte(data))
 		if valid || err != nil {
 			t.Errorf("invalid optional metadata must be ignored: %s: %v", data, err)
+		}
+	}
+}
+
+func TestUnparsedMetadataEntities(t *testing.T) {
+	value := loadFont(t, "SourceSerif4-Regular.otf")
+
+	base, err := Encode(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	identifiers := []string{`SYSTEM "https://invalid.example/logo.png"`, `PUBLIC "logo" "file:///never-read.png"`}
+	orders := []bool{false, true}
+
+	for _, identifier := range identifiers {
+		for _, notationFirst := range orders {
+			entity := `<!ENTITY logo ` + identifier + ` NDATA image>`
+			notation := `<!NOTATION image SYSTEM "image/png">`
+			declarations := entity + notation
+
+			if notationFirst {
+				declarations = notation + entity
+			}
+
+			metadata := []byte(`<!DOCTYPE metadata [` + declarations + `]><metadata version="1.0"><copyright><text>Copyright Example. All rights reserved.</text></copyright></metadata>`)
+			value.SetWOFFMetadata(metadata, nil)
+
+			_, err := Encode(value)
+			if !errors.Is(err, font.ErrUnsupported) {
+				t.Fatalf("encode %s: %v", metadata, err)
+			}
+
+			var compressed bytes.Buffer
+
+			writer := zlib.NewWriter(&compressed)
+
+			_, err = writer.Write(metadata)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			err = writer.Close()
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			data := bytes.Clone(base)
+			data = append(data, make([]byte, align4(len(data))-len(data))...)
+			binary.BigEndian.PutUint32(data[24:], uint32(len(data)))
+			binary.BigEndian.PutUint32(data[28:], uint32(compressed.Len()))
+			binary.BigEndian.PutUint32(data[32:], uint32(len(metadata)))
+			data = append(data, compressed.Bytes()...)
+			binary.BigEndian.PutUint32(data[8:], uint32(len(data)))
+
+			decoded, err := Decode(data)
+			if !errors.Is(err, font.ErrUnsupported) || decoded != nil {
+				t.Fatalf("decode %s: font=%v error=%v", metadata, decoded, err)
+			}
 		}
 	}
 }

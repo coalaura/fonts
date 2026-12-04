@@ -391,6 +391,20 @@ func parseMetadataEntities(directive string) (*metadataEntities, error) {
 
 			// External entities remain unresolved, even if they name local files.
 			value = ""
+
+			kind, afterKind = declarationWord(after)
+			if kind == "NDATA" {
+				if len(after) == 0 || !xmlSpace(after[0]) || len(afterKind) == 0 || !xmlSpace(afterKind[0]) {
+					return nil, font.ErrInvalid
+				}
+
+				notation, end := declarationWord(afterKind)
+				if !validEntityName(notation) || !strings.HasPrefix(strings.TrimLeft(end, " \t\r\n"), ">") {
+					return nil, font.ErrInvalid
+				}
+
+				return nil, fmt.Errorf("%w: WOFF metadata unparsed entity", font.ErrUnsupported)
+			}
 		} else if strings.Contains(value, "%") {
 			return nil, fmt.Errorf("%w: WOFF metadata parameter entity", font.ErrUnsupported)
 		}

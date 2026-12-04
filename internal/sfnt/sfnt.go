@@ -340,6 +340,10 @@ func decodeAt(data []byte, offset int, standalone bool) (*font.Font, error) {
 	result.SetTableOrder(order)
 
 	if standalone {
+		var canonical [12]byte
+
+		putDirectoryHeader(canonical[:], count)
+		headerChanged := !bytes.Equal(header[6:12], canonical[6:12])
 		end := 12 + count*16
 		paddingChanged := false
 
@@ -364,8 +368,12 @@ func decodeAt(data []byte, offset int, standalone bool) (*font.Font, error) {
 
 		paddingChanged = paddingChanged || end != len(data)
 
-		if directoryChanged || paddingChanged {
-			changes := make([]string, 0, 2)
+		if headerChanged || directoryChanged || paddingChanged {
+			changes := make([]string, 0, 3)
+
+			if headerChanged {
+				changes = append(changes, "normalized SFNT header search fields")
+			}
 
 			if directoryChanged {
 				changes = append(changes, "normalized SFNT directory ordering")

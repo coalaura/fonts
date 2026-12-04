@@ -182,6 +182,10 @@ func TestBuiltCLIWOFF(t *testing.T) {
 		examples := []string{
 			`<!DOCTYPE metadata [<!ENTITY external SYSTEM "https://invalid.example/license">]><metadata version="1.0"><license><text>&external;</text></license></metadata>`,
 			`<!DOCTYPE metadata [<?license keep?><!ELEMENT metadata EMPTY>]><metadata version="1.0"/>`,
+			`<!DOCTYPE metadata [<!NOTATION image SYSTEM "image/png"><!ENTITY logo SYSTEM "https://invalid.example/logo.png" NDATA image>]><metadata version="1.0"><copyright><text>Copyright Example. All rights reserved.</text></copyright></metadata>`,
+			`<!DOCTYPE metadata [<!ENTITY logo SYSTEM "https://invalid.example/logo.png" NDATA image><!NOTATION image SYSTEM "image/png">]><metadata version="1.0"><copyright><text>Copyright Example. All rights reserved.</text></copyright></metadata>`,
+			`<!DOCTYPE metadata [<!NOTATION image SYSTEM "image/png"><!ENTITY logo PUBLIC "logo" "file:///never-read.png" NDATA image>]><metadata version="1.0"><copyright><text>Copyright Example. All rights reserved.</text></copyright></metadata>`,
+			`<!DOCTYPE metadata [<!ENTITY logo PUBLIC "logo" "file:///never-read.png" NDATA image><!NOTATION image SYSTEM "image/png">]><metadata version="1.0"><copyright><text>Copyright Example. All rights reserved.</text></copyright></metadata>`,
 		}
 
 		for _, example := range examples {

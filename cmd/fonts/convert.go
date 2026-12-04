@@ -188,6 +188,11 @@ func convertFileWithQuality(job conversion, format string, strict bool, stderr i
 	metadata, private := font.WOFFMetadata()
 
 	if format != "woff" && format != "woff2" {
+		major, minor := font.WOFFVersion()
+		if major != 1 || minor != 0 {
+			losses = append(losses, fmt.Sprintf("discarded WOFF wrapper version %d.%d", major, minor))
+		}
+
 		if len(metadata) != 0 {
 			losses = append(losses, "discarded WOFF metadata")
 		}

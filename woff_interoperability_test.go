@@ -170,6 +170,57 @@ func TestWOFFContainers(t *testing.T) {
 	}
 }
 
+func TestWOFFWrapperVersions(t *testing.T) {
+	versions := [][2]uint16{{9, 27}, {0, 0}, {1, 0}}
+	encoders := []func(*fonts.Font) ([]byte, error){woff.Encode, woff2.Encode}
+
+	for _, version := range versions {
+		for _, encode := range encoders {
+			value := readWOFFFont(t, filepath.Join("testdata", "regressions", "woff1", "validsfnt-001.otf"))
+			value.SetWOFFMetadata(nil, nil)
+			value.SetWOFFVersion(version[0], version[1])
+
+			encoded, err := encode(value)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			decoded, err := fonts.Decode(encoded)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			checkWOFFWrapper(t, decoded, nil, nil, version[0], version[1])
+
+			for _, target := range encoders {
+				converted, err := target(decoded)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				result, err := fonts.Decode(converted)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				checkWOFFWrapper(t, result, nil, nil, version[0], version[1])
+			}
+
+			unwrapped, err := fonts.Encode(decoded)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			result, err := fonts.Decode(unwrapped)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			checkWOFFWrapper(t, result, nil, nil, 1, 0)
+		}
+	}
+}
+
 func readWOFFFont(t *testing.T, path string) *fonts.Font {
 	t.Helper()
 
