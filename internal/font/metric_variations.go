@@ -534,7 +534,9 @@ func encodeMetricVariations(operation *metricOperation, outlines []variableOutli
 	}
 
 	if original != nil {
-		regions = append(regions, original.regions...)
+		for _, region := range original.regions {
+			regions = appendRegion(regions, region)
+		}
 
 		for field := 12; field <= 16; field += 4 {
 			if binary.BigEndian.Uint32(source.tables[tag][field:]) != 0 {
@@ -583,15 +585,17 @@ func encodeMetricVariations(operation *metricOperation, outlines []variableOutli
 
 				for _, variation := range outline.variations {
 					if regionsEqual(region, variation.region) {
-						value = variation.phantoms[1].X - variation.phantoms[0].X
+						delta := variation.phantoms[1].X - variation.phantoms[0].X
 
 						if vertical {
-							value = variation.phantoms[2].Y - variation.phantoms[3].Y
+							delta = variation.phantoms[2].Y - variation.phantoms[3].Y
 
 							if field == 20 {
-								value = variation.phantoms[2].Y
+								delta = variation.phantoms[2].Y
 							}
 						}
+
+						value += delta
 					}
 				}
 

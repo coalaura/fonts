@@ -185,6 +185,10 @@ def prepare_crossing(directory):
 	font.font["HVAR"] = hvar
 	font.font["head"].flags |= 2
 	font.save(os.path.join(directory, "crossing.ttf"))
+	font.setupVerticalMetrics({".notdef": (1000, 800), "crossing": (1000, 200)})
+	font.setupVerticalHeader(ascent=800, descent=-200)
+	font.font["gvar"].variations["crossing"].append(TupleVariation({"wght": (0, 0.5, 1)}, [(0, 0)] * 10 + [(0, 100), (0, -100)]))
+	font.save(os.path.join(directory, "crossing-vertical.ttf"))
 
 
 def prepare_metrics(directory):
@@ -384,12 +388,13 @@ def readers(source, converted, mode):
 		freetype.FT_Done_FreeType(handle)
 
 
-if sys.argv[1] == "prepare":
-	prepare(sys.argv[2])
-elif sys.argv[1] == "extract":
-	font = TTFont(sys.argv[2], fontNumber=0)
-	assert font["maxp"].numGlyphs == 65535
-	assert font["name"].getDebugName(6) == "NotoSansCJKjp-Regular"
-	font.save(sys.argv[3])
-else:
-	readers(sys.argv[2], sys.argv[3], sys.argv[1])
+if __name__ == "__main__":
+	if sys.argv[1] == "prepare":
+		prepare(sys.argv[2])
+	elif sys.argv[1] == "extract":
+		font = TTFont(sys.argv[2], fontNumber=0)
+		assert font["maxp"].numGlyphs == 65535
+		assert font["name"].getDebugName(6) == "NotoSansCJKjp-Regular"
+		font.save(sys.argv[3])
+	else:
+		readers(sys.argv[2], sys.argv[3], sys.argv[1])

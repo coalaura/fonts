@@ -403,9 +403,25 @@ func (operation *metricOperation) variableOutline(glyph uint16, regions []Region
 			return nil, err
 		}
 
-		phantoms, phantomErr := operation.metricDeltas(glyph, region)
-		if phantomErr != nil {
-			return nil, phantomErr
+		existing := -1
+
+		for variation := range result.variations {
+			if regionsEqual(result.variations[variation].region, region) {
+				existing = variation
+
+				break
+			}
+		}
+
+		var phantoms [4]Vector
+
+		// CFF2 can list the same region more than once. Its outline blends add,
+		// but metricDeltas already returns the total metric contribution.
+		if existing == -1 {
+			phantoms, err = operation.metricDeltas(glyph, region)
+			if err != nil {
+				return nil, err
+			}
 		}
 
 		if cff == nil {
@@ -437,7 +453,18 @@ func (operation *metricOperation) variableOutline(glyph uint16, regions []Region
 		}
 
 		if nonzero || phantoms != [4]Vector{} {
-			result.variations = append(result.variations, outlineVariation{region: region, deltas: varied.Segments, phantoms: phantoms})
+			if existing == -1 {
+				result.variations = append(result.variations, outlineVariation{region: region, deltas: varied.Segments, phantoms: phantoms})
+
+				continue
+			}
+
+			for segment := range varied.Segments {
+				for point, delta := range varied.Segments[segment].Points {
+					original := &result.variations[existing].deltas[segment].Points[point]
+					*original = addVector(*original, delta)
+				}
+			}
 		}
 	}
 

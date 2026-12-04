@@ -7,6 +7,11 @@ import (
 	"slices"
 )
 
+type placementCoordinate struct {
+	value float64
+	side  int
+}
+
 // An explicit LSB map places the outline relative to its combined minimum,
 // which is a piecewise linear envelope, not the sum of regional minima.
 func (operation *metricOperation) correctHorizontalPlacement(glyph uint16, regions []Region, outline *variableOutline) error {
@@ -59,7 +64,7 @@ func (operation *metricOperation) correctHorizontalPlacement(glyph uint16, regio
 		stable = stable && difference >= 0
 	}
 
-	if stable {
+	if stable || horizontalMinimumStable(base, deltas, regions, leftmost) {
 		return nil
 	}
 
@@ -99,6 +104,7 @@ func (operation *metricOperation) correctHorizontalPlacement(glyph uint16, regio
 	knots = slices.Compact(knots)
 
 	coordinates := make([]float64, len(regions[0]))
+	sides := make([]int, len(coordinates))
 	left := make([]float64, len(base.points))
 	right := make([]float64, len(base.points))
 	breaks := append([]float64(nil), knots...)
@@ -108,12 +114,14 @@ func (operation *metricOperation) correctHorizontalPlacement(glyph uint16, regio
 		end := knots[interval]
 
 		coordinates[axis] = start
+		sides[axis] = 1
 
-		horizontalPositions(left, base, deltas, regions, coordinates)
+		horizontalPositions(left, base, deltas, regions, coordinates, sides)
 
 		coordinates[axis] = end
+		sides[axis] = -1
 
-		horizontalPositions(right, base, deltas, regions, coordinates)
+		horizontalPositions(right, base, deltas, regions, coordinates, sides)
 
 		// Walk the lower envelope of affine point trajectories in this interval.
 		fraction := 0.0
@@ -164,56 +172,211 @@ func (operation *metricOperation) correctHorizontalPlacement(glyph uint16, regio
 	breaks = slices.Compact(breaks)
 
 	for index, knot := range breaks {
-		if knot == 0 {
-			continue
-		}
-
 		coordinates[axis] = knot
-		horizontalPositions(left, base, deltas, regions, coordinates)
-		predicted := minimum
+		corrections := [3]float64{}
 
-		for region, delta := range minima {
-			predicted += delta * regions[region].Scalar(coordinates)
+		for side := -1; side <= 1; side++ {
+			sides[axis] = side
+			horizontalPositions(left, base, deltas, regions, coordinates, sides)
+			predicted := minimum
+
+			for region, delta := range minima {
+				predicted += delta * placementScalar(regions[region], coordinates, sides)
+			}
+
+			corrections[side+1] = predicted - slices.Min(left)
 		}
 
-		correction := predicted - slices.Min(left)
-		if math.Abs(correction) < 1e-8 {
-			continue
-		}
-
-		support := RegionAxis{Start: knot, Peak: knot, End: knot}
+		before := corrections[0]
+		exact := corrections[1]
+		after := corrections[2]
+		start := knot
+		end := knot
 
 		if index > 0 {
-			support.Start = breaks[index-1]
+			start = breaks[index-1]
 		}
 
 		if index+1 < len(breaks) {
-			support.End = breaks[index+1]
+			end = breaks[index+1]
 		}
 
-		region := make(Region, len(coordinates))
-		region[axis] = support
-		variation := outlineVariation{region: region, deltas: make([]Segment, len(outline.outline.Segments))}
+		if math.Abs(before-exact) < 1e-8 && math.Abs(after-exact) < 1e-8 {
+			err = outline.addHorizontalCorrection(axis, len(coordinates), RegionAxis{Start: start, Peak: knot, End: end}, exact)
+			if err != nil {
+				return err
+			}
 
-		for segment, original := range outline.outline.Segments {
-			variation.deltas[segment].Op = original.Op
+			continue
 		}
 
-		translated := Outline{Segments: variation.deltas}
-		translateOutline(&translated, Vector{X: correction})
-		outline.variations = append(outline.variations, variation)
+		// One-sided tents preserve jumps. Their shared peak is counted twice,
+		// so an isolated peak supplies only the remaining exact-boundary value.
+		if start != knot {
+			err = outline.addHorizontalCorrection(axis, len(coordinates), RegionAxis{Start: start, Peak: knot, End: knot}, before)
+			if err != nil {
+				return err
+			}
+
+			exact -= before
+		}
+
+		if end != knot {
+			err = outline.addHorizontalCorrection(axis, len(coordinates), RegionAxis{Start: knot, Peak: knot, End: end}, after)
+			if err != nil {
+				return err
+			}
+
+			exact -= after
+		}
+
+		err = outline.addHorizontalCorrection(axis, len(coordinates), RegionAxis{Start: knot, Peak: knot, End: knot}, exact)
+		if err != nil {
+			return err
+		}
 	}
 
 	return nil
 }
 
-func horizontalPositions(destination []float64, base *expandedGlyph, deltas [][]float64, regions []Region, coordinates []float64) {
+func (outline *variableOutline) addHorizontalCorrection(axis, axes int, support RegionAxis, correction float64) error {
+	if math.Abs(correction) < 1e-8 {
+		return nil
+	}
+
+	if support.Peak == 0 {
+		return fmt.Errorf("%w: horizontal correction at default coordinate", ErrUnrepresentable)
+	}
+
+	region := make(Region, axes)
+	region[axis] = support
+
+	for index := range outline.variations {
+		variation := &outline.variations[index]
+		if regionsEqual(region, variation.region) {
+			translated := Outline{Segments: variation.deltas}
+			translateOutline(&translated, Vector{X: correction})
+
+			return nil
+		}
+	}
+
+	variation := outlineVariation{region: region, deltas: make([]Segment, len(outline.outline.Segments))}
+
+	for segment, original := range outline.outline.Segments {
+		variation.deltas[segment].Op = original.Op
+	}
+
+	translated := Outline{Segments: variation.deltas}
+	translateOutline(&translated, Vector{X: correction})
+	outline.variations = append(outline.variations, variation)
+
+	return nil
+}
+
+func horizontalMinimumStable(base *expandedGlyph, deltas [][]float64, regions []Region, leftmost int) bool {
+	grid := make([][]placementCoordinate, len(regions[0]))
+	vertices := 1
+
+	for axis := range grid {
+		knots := []float64{-1, 0, 1}
+		active := false
+
+		for index, region := range regions {
+			uniform := true
+
+			for _, delta := range deltas[index] {
+				uniform = uniform && delta == deltas[index][leftmost]
+			}
+
+			if uniform || region[axis].Peak == 0 {
+				continue
+			}
+
+			active = true
+			knots = append(knots, region[axis].Start, region[axis].Peak, region[axis].End)
+		}
+
+		if !active {
+			grid[axis] = []placementCoordinate{{}}
+
+			continue
+		}
+
+		slices.Sort(knots)
+		knots = slices.Compact(knots)
+		grid[axis] = make([]placementCoordinate, 0, len(knots)*3)
+
+		for _, knot := range knots {
+			grid[axis] = append(grid[axis], placementCoordinate{value: knot})
+
+			if knot > -1 {
+				grid[axis] = append(grid[axis], placementCoordinate{value: knot, side: -1})
+			}
+
+			if knot < 1 {
+				grid[axis] = append(grid[axis], placementCoordinate{value: knot, side: 1})
+			}
+		}
+
+		if len(grid[axis]) > 4096/vertices {
+			return false
+		}
+
+		vertices *= len(grid[axis])
+	}
+
+	coordinates := make([]float64, len(grid))
+	sides := make([]int, len(grid))
+	positions := make([]float64, len(base.points))
+
+	// Point differences are multi-affine between support knots. Their extrema
+	// occur at reachable cell corners, including both limits of a jump.
+	for vertex := range vertices {
+		remaining := vertex
+
+		for axis, values := range grid {
+			coordinate := values[remaining%len(values)]
+			coordinates[axis] = coordinate.value
+			sides[axis] = coordinate.side
+			remaining /= len(values)
+		}
+
+		horizontalPositions(positions, base, deltas, regions, coordinates, sides)
+
+		for _, position := range positions {
+			if position < positions[leftmost]-1e-8 {
+				return false
+			}
+		}
+	}
+
+	return true
+}
+
+func placementScalar(region Region, coordinates []float64, sides []int) float64 {
+	for axis, support := range region {
+		if support.Peak == 0 || support.Start > support.Peak || support.Peak > support.End || (support.Start < 0 && support.End > 0) {
+			continue
+		}
+
+		if coordinates[axis] == support.Peak {
+			if (sides[axis] < 0 && support.Start == support.Peak) || (sides[axis] > 0 && support.End == support.Peak) {
+				return 0
+			}
+		}
+	}
+
+	return region.Scalar(coordinates)
+}
+
+func horizontalPositions(destination []float64, base *expandedGlyph, deltas [][]float64, regions []Region, coordinates []float64, sides []int) {
 	for point := range destination {
 		destination[point] = base.points[point].X
 	}
 
 	for index, region := range regions {
-		scalar := region.Scalar(coordinates)
+		scalar := placementScalar(region, coordinates, sides)
 
 		for point, delta := range deltas[index] {
 			destination[point] += delta * scalar
