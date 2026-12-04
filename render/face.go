@@ -9,10 +9,10 @@ import (
 	"fmt"
 	"image"
 	"image/draw"
-	"maps"
 	"math"
 
 	"github.com/coalaura/fonts"
+	fontdata "github.com/coalaura/fonts/internal/font"
 	"golang.org/x/image/font"
 	"golang.org/x/image/math/fixed"
 	"golang.org/x/image/vector"
@@ -28,7 +28,7 @@ type Options struct {
 	// PixelsPerEm must be finite and positive.
 	PixelsPerEm float64
 	// Coordinates contains design-space axis values. Nil selects the default
-	// instance. NewFace copies this map.
+	// instance. NewFace snapshots these values.
 	Coordinates map[fonts.Tag]float64
 }
 
@@ -38,14 +38,14 @@ type Options struct {
 // A Face is not safe for concurrent use. Glyph reuses its mask storage;
 // copy a returned mask before calling Glyph again if it must be retained.
 type Face struct {
-	source      *fonts.Font
-	coordinates map[fonts.Tag]float64
-	characters  map[rune]uint16
-	advances    []fixed.Int26_6
-	scale       float64
-	metrics     font.Metrics
-	rasterizer  vector.Rasterizer
-	mask        image.Alpha
+	instance   *fontdata.RenderInstance
+	characters map[rune]uint16
+	advances   []fixed.Int26_6
+	scale      float64
+	metrics    font.Metrics
+	rasterizer vector.Rasterizer
+	evenOdd    parityRasterizer
+	mask       image.Alpha
 }
 
 var _ font.Face = (*Face)(nil)
@@ -53,6 +53,7 @@ var _ font.Face = (*Face)(nil)
 // Close releases reusable rasterization buffers. No external resources are held.
 func (face *Face) Close() error {
 	face.rasterizer = vector.Rasterizer{}
+	face.evenOdd = parityRasterizer{}
 	face.mask = image.Alpha{}
 
 	return nil
@@ -96,26 +97,46 @@ func (face *Face) Glyph(dot fixed.Point26_6, character rune) (image.Rectangle, i
 	offsetX := originX - float64(rectangle.Min.X)
 	offsetY := originY - float64(rectangle.Min.Y)
 
-	face.rasterizer.Reset(width, height)
+	if face.instance.EvenOdd {
+		face.evenOdd.reset()
+	} else {
+		face.rasterizer.Reset(width, height)
+	}
 
 	for _, segment := range outline.Segments {
 		switch segment.Op {
 		case fonts.MoveTo:
 			pointX, pointY := face.rasterPoint(segment.Points[0], offsetX, offsetY)
 
-			face.rasterizer.MoveTo(pointX, pointY)
+			if face.instance.EvenOdd {
+				face.evenOdd.moveTo(float64(pointX), float64(pointY))
+			} else {
+				face.rasterizer.MoveTo(pointX, pointY)
+			}
 		case fonts.LineTo:
 			pointX, pointY := face.rasterPoint(segment.Points[0], offsetX, offsetY)
 
-			face.rasterizer.LineTo(pointX, pointY)
+			if face.instance.EvenOdd {
+				face.evenOdd.lineTo(float64(pointX), float64(pointY))
+			} else {
+				face.rasterizer.LineTo(pointX, pointY)
+			}
 		case fonts.CurveTo:
 			firstX, firstY := face.rasterPoint(segment.Points[0], offsetX, offsetY)
 			secondX, secondY := face.rasterPoint(segment.Points[1], offsetX, offsetY)
 			endX, endY := face.rasterPoint(segment.Points[2], offsetX, offsetY)
 
-			face.rasterizer.CubeTo(firstX, firstY, secondX, secondY, endX, endY)
+			if face.instance.EvenOdd {
+				face.evenOdd.cubeTo(float64(firstX), float64(firstY), float64(secondX), float64(secondY), float64(endX), float64(endY), 0)
+			} else {
+				face.rasterizer.CubeTo(firstX, firstY, secondX, secondY, endX, endY)
+			}
 		case fonts.ClosePath:
-			face.rasterizer.ClosePath()
+			if face.instance.EvenOdd {
+				face.evenOdd.closePath()
+			} else {
+				face.rasterizer.ClosePath()
+			}
 		}
 	}
 
@@ -129,9 +150,13 @@ func (face *Face) Glyph(dot fixed.Point26_6, character rune) (image.Rectangle, i
 	face.mask.Stride = width
 	face.mask.Rect = image.Rect(0, 0, width, height)
 
-	// Src overwrites reused pixels, including transparent contour holes.
-	face.rasterizer.DrawOp = draw.Src
-	face.rasterizer.Draw(&face.mask, face.mask.Rect, image.Opaque, image.Point{})
+	// Both rasterizers overwrite reused pixels, including transparent holes.
+	if face.instance.EvenOdd {
+		face.evenOdd.draw(&face.mask)
+	} else {
+		face.rasterizer.DrawOp = draw.Src
+		face.rasterizer.Draw(&face.mask, face.mask.Rect, image.Opaque, image.Point{})
+	}
 
 	return rectangle, &face.mask, image.Point{}, advance, true
 }
@@ -172,9 +197,9 @@ func (face *Face) Kern(_, _ rune) fixed.Int26_6 {
 	return 0
 }
 
-// Metrics returns scaled hhea line metrics and caret slope, plus OS/2 x-height
-// and cap height when available. These are the font's default line metrics;
-// MVAR adjustments are not applied.
+// Metrics returns the selected instance's line metrics, heights, and caret slope.
+// OS/2 typographic line metrics are used when USE_TYPO_METRICS is set;
+// otherwise hhea supplies line spacing.
 func (face *Face) Metrics() font.Metrics {
 	return face.metrics
 }
@@ -185,7 +210,7 @@ func (face *Face) outline(character rune) (*fonts.Outline, fixed.Int26_6, bool) 
 		return nil, 0, false
 	}
 
-	outline, err := face.source.Outline(face.characters[character], face.coordinates)
+	outline, err := face.instance.Outline(face.characters[character])
 	if err != nil {
 		return nil, advance, false
 	}
@@ -256,23 +281,20 @@ func NewFace(src *fonts.Font, opts Options) (*Face, error) {
 		return nil, err
 	}
 
-	coordinates := maps.Clone(opts.Coordinates)
-
-	metrics, err := src.MetricsAt(false, coordinates)
+	instance, err := fontdata.NewRenderInstance(src, opts.Coordinates)
 	if err != nil {
 		return nil, err
 	}
 
 	face := &Face{
-		source:      src,
-		coordinates: coordinates,
-		characters:  characters,
-		advances:    make([]fixed.Int26_6, len(metrics)),
-		scale:       opts.PixelsPerEm / float64(units),
+		instance:   instance,
+		characters: characters,
+		advances:   make([]fixed.Int26_6, len(instance.Advances)),
+		scale:      opts.PixelsPerEm / float64(units),
 	}
 
-	for index, metric := range metrics {
-		advance := float64(metric.Advance) * face.scale
+	for index, metric := range instance.Advances {
+		advance := metric * face.scale
 		if !fitsFixed(advance) {
 			return nil, fmt.Errorf("%w: render advance exceeds fixed-point range", fonts.ErrLimit)
 		}
@@ -280,7 +302,7 @@ func NewFace(src *fonts.Font, opts Options) (*Face, error) {
 		face.advances[index] = fixed.Int26_6(math.Round(advance * 64))
 	}
 
-	face.metrics, err = lineMetrics(src, face.scale)
+	face.metrics, err = lineMetrics(src, face.scale, instance.MetricDeltas)
 	if err != nil {
 		return nil, err
 	}
@@ -288,7 +310,7 @@ func NewFace(src *fonts.Font, opts Options) (*Face, error) {
 	return face, nil
 }
 
-func lineMetrics(source *fonts.Font, scale float64) (font.Metrics, error) {
+func lineMetrics(source *fonts.Font, scale float64, deltas map[fonts.Tag]float64) (font.Metrics, error) {
 	header, _ := source.Table("hhea")
 	if len(header) < 36 {
 		return font.Metrics{}, fmt.Errorf("%w: horizontal line metrics", fonts.ErrInvalid)
@@ -297,12 +319,19 @@ func lineMetrics(source *fonts.Font, scale float64) (font.Metrics, error) {
 	ascent := float64(int16(binary.BigEndian.Uint16(header[4:])))
 	descent := -float64(int16(binary.BigEndian.Uint16(header[6:])))
 	gap := float64(int16(binary.BigEndian.Uint16(header[8:])))
-	values := [5]float64{ascent + descent + gap, ascent, descent}
 
 	os2, _ := source.Table("OS/2")
+	if len(os2) >= 74 && binary.BigEndian.Uint16(os2[62:])&0x80 != 0 {
+		ascent = float64(int16(binary.BigEndian.Uint16(os2[68:]))) + deltas["hasc"]
+		descent = -float64(int16(binary.BigEndian.Uint16(os2[70:]))) - deltas["hdsc"]
+		gap = float64(int16(binary.BigEndian.Uint16(os2[72:]))) + deltas["hlgp"]
+	}
+
+	values := [5]float64{ascent + descent + gap, ascent, descent}
+
 	if len(os2) >= 90 && binary.BigEndian.Uint16(os2) >= 2 {
-		values[3] = float64(int16(binary.BigEndian.Uint16(os2[86:])))
-		values[4] = float64(int16(binary.BigEndian.Uint16(os2[88:])))
+		values[3] = float64(int16(binary.BigEndian.Uint16(os2[86:]))) + deltas["xhgt"]
+		values[4] = float64(int16(binary.BigEndian.Uint16(os2[88:]))) + deltas["cpht"]
 	}
 
 	var scaled [5]fixed.Int26_6
@@ -322,7 +351,7 @@ func lineMetrics(source *fonts.Font, scale float64) (font.Metrics, error) {
 		Descent:    scaled[2],
 		XHeight:    scaled[3],
 		CapHeight:  scaled[4],
-		CaretSlope: image.Pt(int(int16(binary.BigEndian.Uint16(header[20:]))), int(int16(binary.BigEndian.Uint16(header[18:])))),
+		CaretSlope: image.Pt(int(math.Round(float64(int16(binary.BigEndian.Uint16(header[20:])))+deltas["hcrn"])), int(math.Round(float64(int16(binary.BigEndian.Uint16(header[18:])))+deltas["hcrs"]))),
 	}
 
 	return result, nil

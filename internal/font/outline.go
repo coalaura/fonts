@@ -49,6 +49,7 @@ type variableOutline struct {
 }
 
 type expandedGlyph struct {
+	originX   float64
 	points    []Vector
 	onCurve   []bool
 	endPoints []uint16
@@ -221,6 +222,7 @@ func (operation *metricOperation) expandGlyph(glyphID uint16, coordinates []floa
 	}
 
 	result := &expandedGlyph{points: make([]Vector, len(glyph.Points)), onCurve: make([]bool, len(glyph.Points)), endPoints: append([]uint16(nil), glyph.EndPoints...)}
+	result.originX = float64(glyph.Bounds.XMin) + deltas[count].X
 
 	for index, point := range glyph.Points {
 		result.points[index] = Vector{X: float64(point.X) + deltas[index].X, Y: float64(point.Y) + deltas[index].Y}
