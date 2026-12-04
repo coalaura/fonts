@@ -24,7 +24,7 @@ const (
 )
 
 type specimenText struct {
-	face  *render.Face
+	face  font.Face
 	text  string
 	dot   fixed.Point26_6
 	ink   image.Rectangle
@@ -48,16 +48,33 @@ var (
 // Text is positioned by its ink bounds, including negative bearings. Advance
 // width also participates in fitting so layout and the drawing pen agree.
 func (layout *specimenLayout) line(style *specimenStyle, text string, size, left, top, width int, ink color.RGBA) int {
+	return layout.label(style, nil, text, size, left, top, width, ink)
+}
+
+func (layout *specimenLayout) label(style, fallback *specimenStyle, text string, size, left, top, width int, ink color.RGBA) int {
 	if layout.err != nil || text == "" {
 		return top
 	}
 
 	for size > 0 {
-		face, err := style.face(size)
+		primary, err := style.face(size)
 		if err != nil {
 			layout.err = err
 
 			return top
+		}
+
+		var face font.Face = primary
+
+		if fallback != nil {
+			secondary, fallbackErr := fallback.face(size)
+			if fallbackErr != nil {
+				layout.err = fallbackErr
+
+				return top
+			}
+
+			face = specimenLabelFace{primary: primary, fallback: secondary}
 		}
 
 		bounds, advance := font.BoundString(face, text)
@@ -145,16 +162,10 @@ func makeSpecimen(styles []specimenStyle, family, designer, metadata string, mon
 
 	layout := specimenLayout{text: make([]specimenText, 0, 32+len(styles)*2)}
 	top := layout.line(&labels, metadata, 17, specimenMargin, 68, 1424, specimenAccent) + 36
-	titleStyle := primary
-
-	if !specimenSupports(face, family) {
-		titleStyle = &labels
-	}
-
-	top = layout.line(titleStyle, family, 112, specimenMargin, top, 1424, specimenInk) + 24
+	top = layout.label(primary, &labels, family, 112, specimenMargin, top, 1424, specimenInk) + 24
 
 	if designer != "" {
-		top = layout.line(&labels, "Designed by "+designer, 20, specimenMargin, top, 1424, specimenMuted) + 14
+		top = layout.label(&labels, primary, "Designed by "+designer, 20, specimenMargin, top, 1424, specimenMuted) + 14
 	}
 
 	top += 30
@@ -202,39 +213,14 @@ func makeSpecimen(styles []specimenStyle, family, designer, metadata string, mon
 	}
 
 	if comparison == "" {
-		common := make([]rune, 0, 24)
-
-		for _, character := range repertoire {
-			visible := true
-
-			for index := range styles {
-				styleFace, faceErr := styles[index].face(40)
-				if faceErr != nil {
-					return nil, faceErr
-				}
-
-				bounds, _, ok := styleFace.GlyphBounds(character)
-				visible = visible && ok && !bounds.Empty()
-			}
-
-			if visible {
-				common = append(common, character)
-			}
-
-			if len(common) == 24 {
-				break
-			}
+		comparison, err = specimenComparison(styles)
+		if err != nil {
+			return nil, err
 		}
-
-		if len(common) == 0 {
-			return nil, fmt.Errorf("selected styles have no common visible characters")
-		}
-
-		comparison = string(common)
 	}
 
 	for index := range styles {
-		top = layout.line(&labels, styles[index].name, 18, specimenMargin, top, 1424, specimenMuted) + 16
+		top = layout.label(&labels, &styles[index], styles[index].name, 18, specimenMargin, top, 1424, specimenMuted) + 16
 		top = layout.line(&styles[index], comparison, 52, specimenMargin, top, 1424, specimenInk) + 34
 	}
 
@@ -353,4 +339,68 @@ func specimenRepertoire(source *fonts.Font, face *render.Face) ([]rune, error) {
 	}
 
 	return visible, nil
+}
+
+func specimenComparison(styles []specimenStyle) (string, error) {
+	common, err := styles[0].source.CharacterMap()
+	if err != nil {
+		return "", err
+	}
+
+	faces := make([]*render.Face, len(styles))
+
+	for index := range styles {
+		characters, mapErr := styles[index].source.CharacterMap()
+		if mapErr != nil {
+			return "", mapErr
+		}
+
+		for character := range common {
+			if characters[character] == 0 || unicode.IsControl(character) || unicode.IsSpace(character) {
+				delete(common, character)
+			}
+		}
+
+		faces[index], err = styles[index].face(40)
+		if err != nil {
+			return "", err
+		}
+	}
+
+	runes := make([]rune, 0, len(common))
+
+	for character := range common {
+		runes = append(runes, character)
+	}
+
+	slices.Sort(runes)
+
+	visible := runes[:0]
+
+	for _, character := range runes {
+		supported := true
+
+		for _, face := range faces {
+			bounds, _, ok := face.GlyphBounds(character)
+			if !ok || bounds.Empty() {
+				supported = false
+
+				break
+			}
+		}
+
+		if supported {
+			visible = append(visible, character)
+		}
+
+		if len(visible) == 24 {
+			break
+		}
+	}
+
+	if len(visible) == 0 {
+		return "", fmt.Errorf("selected styles have no common visible characters")
+	}
+
+	return string(visible), nil
 }

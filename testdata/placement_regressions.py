@@ -9,6 +9,8 @@ from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont, newTable
 from fontTools.ttLib.tables._g_l_y_f import Glyph, GlyphComponent
 from fontTools.ttLib.tables.TupleVariation import TupleVariation
+from fontTools.ttLib.tables import otTables
+from fontTools.varLib.builder import buildVarRegionList, buildVarData, buildVarStore, buildDeltaSetIndexMap
 
 
 def polygon(points):
@@ -35,6 +37,7 @@ def builder(glyphs):
 
 
 def prepare(directory):
+	prepare_metrics(directory)
 	base = polygon([(0, 0), (200, 0), (200, 200), (0, 200)])
 	scaled = Glyph()
 	scaled.numberOfContours = -1
@@ -98,6 +101,40 @@ def prepare(directory):
 		font.save(os.path.join(directory, "vertical-explicit.ttf" if explicit else "vertical-synthesized.ttf"))
 
 
+def prepare_metrics(directory):
+	base = polygon([(50, 0), (450, 0), (450, 700), (50, 700)])
+	glyphs = {".notdef": polygon([]), "base": base}
+	for name, children in [("flagged", [("base", 0x200)]), ("control", [("base", 0)]), ("nested", [("flagged", 0x200)]), ("last", [("control", 0x200), ("nested", 0x200)]), ("reverse", [("nested", 0x200), ("control", 0x200)])]:
+		glyph = Glyph()
+		glyph.numberOfContours = -1
+		glyph.components = []
+		for child, flags in children:
+			component = GlyphComponent()
+			component.glyphName = child
+			component.x = component.y = 0
+			component.flags = flags
+			glyph.components.append(component)
+		glyphs[name] = glyph
+	font = builder(glyphs)
+	font.setupHorizontalMetrics({name: (600, 0 if name == ".notdef" else 50) for name in glyphs})
+	font.setupFvar([("wght", 400, 400, 900, "Weight")], [])
+	font.setupGvar({"base": [TupleVariation({"wght": (0, 1, 1)}, [(0, 0)] * 4 + [(100, 0), (300, 0), (0, 0), (0, 0)])]})
+	font.font["head"].flags |= 2
+	font.save(os.path.join(directory, "metrics.ttf"))
+	hvar = newTable("HVAR")
+	hvar.table = otTables.HVAR()
+	hvar.table.Version = 0x10000
+	regions = buildVarRegionList([{"wght": (0, 1, 1)}], ["wght"])
+	hvar.table.VarStore = buildVarStore(regions, [buildVarData([0], [[90], [40]])])
+	hvar.table.AdvWidthMap = buildDeltaSetIndexMap([0] * len(glyphs))
+	hvar.table.LsbMap = None
+	hvar.table.RsbMap = None
+	font.font["HVAR"] = hvar
+	font.save(os.path.join(directory, "metrics-hvar.ttf"))
+	hvar.table.LsbMap = buildDeltaSetIndexMap([1] * len(glyphs))
+	font.save(os.path.join(directory, "metrics-hvar-lsb.ttf"))
+
+
 class Vector(ct.Structure):
 	_fields_ = [("x", ct.c_long), ("y", ct.c_long)]
 
@@ -138,7 +175,23 @@ def readers(source, converted, mode):
 			# FreeType 2.13's CFF loader scales vertical bearings even with NO_SCALE.
 			# Set an identity 26.6 scale so all returned values stay in design units.
 			assert freetype.FT_Set_Char_Size(face, 0, face.contents.upem, 72, 72) == 0
-		if mode.startswith("vertical-"):
+		if mode == "metrics":
+			for path, face in zip((source, converted), faces):
+				assert freetype.FT_Set_Char_Size(face, 0, 100 * 64, 72, 72) == 0
+				for weight in (400, 650, 900):
+					coordinates = (ct.c_long * 1)(weight * 65536)
+					assert freetype.FT_Set_Var_Design_Coordinates(face, 1, coordinates) == 0
+					for glyph in range(1, 7):
+						assert freetype.FT_Load_Glyph(face, glyph, 2 | 8) == 0
+						slot = face.contents.glyph.contents
+						left = min(slot.outline.points[index].x for index in range(slot.outline.points_count)) / 64
+						advance = slot.advance.x / 64
+						scalar = (weight - 400) / 500
+						inherited = glyph in (1, 2, 4, 5)
+						expected = (5 - 10 * scalar, 60 + 20 * scalar) if inherited else (5, 60)
+						print(os.path.basename(path), weight, glyph, "left/advance", left, advance, flush=True)
+						assert (left, advance) == expected, (path, weight, glyph, left, advance, expected)
+		elif mode.startswith("vertical-"):
 			metrics = []
 			for face in faces:
 				assert freetype.FT_Load_Glyph(face, 1, 3) == 0

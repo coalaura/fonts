@@ -170,6 +170,18 @@ func (font *Font) convert(flavor Flavor, options ConvertOptions) (*Font, *Conver
 		return nil, nil, err
 	}
 
+	if flavor == CFF {
+		metrics, metricErr := font.MetricsAt(false, nil)
+		if metricErr != nil {
+			return nil, nil, metricErr
+		}
+
+		err = result.SetMetrics(false, metrics)
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+
 	result.flavor = flavor
 	result.signature = uint32(flavor)
 
@@ -336,6 +348,8 @@ func (operation *metricOperation) variableOutline(glyph uint16, regions []Region
 		err  error
 	)
 
+	origin := 0.0
+
 	if cff != nil {
 		base, err = cff.outline(glyph, weights, 0)
 	} else {
@@ -344,6 +358,7 @@ func (operation *metricOperation) variableOutline(glyph uint16, regions []Region
 		expanded, err = operation.expandGlyph(glyph, nil, nil, 0)
 		if err == nil {
 			base = expanded.outline()
+			origin, err = operation.horizontalOrigin(glyph, expanded, nil, nil)
 		}
 	}
 
@@ -351,15 +366,7 @@ func (operation *metricOperation) variableOutline(glyph uint16, regions []Region
 		return nil, err
 	}
 
-	origin := 0.0
-
 	if cff == nil {
-		native, _, glyphErr := operation.nativeGlyph(glyph)
-		if glyphErr != nil {
-			return nil, glyphErr
-		}
-
-		origin = float64(native.Bounds.XMin) - float64(operation.metrics[glyph].Bearing)
 		translateOutline(base, Vector{X: -origin})
 	}
 
@@ -367,6 +374,8 @@ func (operation *metricOperation) variableOutline(glyph uint16, regions []Region
 
 	for index, region := range regions {
 		var varied *Outline
+
+		variedOrigin := origin
 
 		if cff != nil {
 			weights[index] = 1
@@ -378,6 +387,7 @@ func (operation *metricOperation) variableOutline(glyph uint16, regions []Region
 			expanded, err = operation.expandGlyph(glyph, nil, region, 0)
 			if err == nil {
 				varied = expanded.outline()
+				variedOrigin, err = operation.horizontalOrigin(glyph, expanded, nil, region)
 			}
 		}
 
@@ -391,7 +401,7 @@ func (operation *metricOperation) variableOutline(glyph uint16, regions []Region
 		}
 
 		if cff == nil {
-			translateOutline(varied, Vector{X: -origin - phantoms[0].X})
+			translateOutline(varied, Vector{X: -variedOrigin})
 		}
 
 		// Converted glyph coordinates use the horizontal origin as zero.

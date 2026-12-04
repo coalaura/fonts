@@ -84,14 +84,20 @@ func renderCommand(ctx context.Context, command *cli.Command) error {
 			return err
 		}
 
-		data, readErr := os.ReadFile(path)
-		if readErr != nil {
-			return readErr
+		input, openErr := os.Open(path)
+		if openErr != nil {
+			return openErr
 		}
 
-		source, decodeErr := fonts.Decode(data)
+		source, decodeErr := fonts.Read(input)
+		closeErr := input.Close()
+
 		if decodeErr != nil {
 			return fmt.Errorf("%s: %w", path, decodeErr)
+		}
+
+		if closeErr != nil {
+			return fmt.Errorf("%s: %w", path, closeErr)
 		}
 
 		info, infoErr := source.Info()

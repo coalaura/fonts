@@ -45,6 +45,15 @@ func (font *Font) MetricsAt(vertical bool, coordinates map[Tag]float64) ([]Metri
 
 	operation := &metricOperation{font: font}
 
+	operation.metrics, err = font.Metrics(false)
+	if err != nil {
+		return nil, err
+	}
+
+	if !vertical {
+		operation.horizontal = store
+	}
+
 	if font.HasTable("glyf") {
 		operation.glyphs = make([]*TrueTypeGlyph, len(metrics))
 		operation.tuples = make([][]glyphTuple, len(metrics))
@@ -70,6 +79,38 @@ func (font *Font) MetricsAt(vertical bool, coordinates map[Tag]float64) ([]Metri
 	for glyph := range metrics {
 		advance := float64(metrics[glyph].Advance)
 		bearing := float64(metrics[glyph].Bearing)
+
+		if !vertical && font.HasTable("glyf") {
+			expanded, glyphErr := operation.expandGlyph(uint16(glyph), normalized, nil, 0)
+			if glyphErr != nil {
+				return nil, glyphErr
+			}
+
+			origin, originErr := operation.horizontalOrigin(uint16(glyph), expanded, scalars, nil)
+			if originErr != nil {
+				return nil, originErr
+			}
+
+			advance = expanded.phantoms[1].X - expanded.phantoms[0].X
+			bearing = horizontalMinimum(expanded) - origin
+
+			if store != nil {
+				delta, deltaErr := metricDeltaAt(font.tables[tag], store, uint16(glyph), 8, scalars)
+				if deltaErr != nil {
+					return nil, deltaErr
+				}
+
+				advance = float64(metrics[glyph].Advance) + delta
+			}
+
+			if advance < 0 || advance > 65535 || bearing < -32768 || bearing > 32767 {
+				return nil, fmt.Errorf("%w: instance horizontal metrics", ErrInvalid)
+			}
+
+			metrics[glyph] = Metric{Advance: uint16(math.Round(advance)), Bearing: int16(math.Round(bearing))}
+
+			continue
+		}
 
 		var phantoms [4]Vector
 
@@ -204,7 +245,7 @@ func (operation *metricOperation) metricBoundChange(glyphID uint16, vertical boo
 		return math.Ceil(instance.Bounds().MaxY) - math.Ceil(base.Bounds().MaxY), nil
 	}
 
-	return math.Floor(instance.Bounds().MinX) - math.Floor(base.Bounds().MinX), nil
+	return instance.Bounds().MinX - base.Bounds().MinX, nil
 }
 
 func (font *Font) metricStore(tag Tag) (*variationStore, error) {
@@ -254,6 +295,19 @@ func (operation *metricOperation) metricDeltas(glyphID uint16, region Region) ([
 		if len(deltas) >= 4 {
 			copy(result[:], deltas[len(deltas)-4:])
 		}
+
+		base, err := operation.horizontalPhantoms(glyphID, nil, nil, 0)
+		if err != nil {
+			return result, err
+		}
+
+		varied, err := operation.horizontalPhantoms(glyphID, nil, region, 0)
+		if err != nil {
+			return result, err
+		}
+
+		result[0] = subtractVector(varied[0], base[0])
+		result[1] = subtractVector(varied[1], base[1])
 	}
 
 	metricTags := []Tag{"HVAR", "VVAR"}

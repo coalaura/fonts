@@ -244,20 +244,9 @@ func (operation *metricOperation) attachmentPoints(glyph uint16, region Region) 
 			return nil, err
 		}
 
-		native, _, err := operation.nativeGlyph(glyph)
+		origin, err := operation.horizontalOrigin(glyph, expanded, nil, region)
 		if err != nil {
 			return nil, err
-		}
-
-		origin := float64(native.Bounds.XMin) - float64(operation.metrics[glyph].Bearing)
-
-		if region != nil {
-			deltas, deltaErr := operation.metricDeltas(glyph, region)
-			if deltaErr != nil {
-				return nil, deltaErr
-			}
-
-			origin += deltas[0].X
 		}
 
 		for index := range expanded.points {
