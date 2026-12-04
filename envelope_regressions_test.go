@@ -1,11 +1,14 @@
 package fonts_test
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/coalaura/fonts"
 )
 
 func TestIndependentVariableEnvelopes(t *testing.T) {
@@ -17,7 +20,7 @@ func TestIndependentVariableEnvelopes(t *testing.T) {
 	binary := filepath.Join(directory, "fonts")
 	runIndependent(t, "go", "build", "-o", binary, "./cmd/fonts")
 
-	names := []string{"crossing-vertical", "crossing-advance", "crossing-origin", "crossing-bearing", "crossing-duplicate", "start-peak", "peak-end", "two-axis", "overlap", "overlap-override", "isolated"}
+	names := []string{"crossing-vertical", "crossing-advance", "crossing-duplicate", "crossing-consistent-origin", "crossing-consistent-bearing", "start-peak", "peak-end", "two-axis", "stable-overlap", "overlap", "isolated"}
 	modes := []string{"ordinary", "strict"}
 
 	for _, name := range names {
@@ -43,6 +46,43 @@ func TestIndependentVariableEnvelopes(t *testing.T) {
 				}
 			})
 		}
+	}
+
+	conflicts := []string{"crossing-origin", "crossing-bearing", "overlap-override"}
+
+	for _, name := range conflicts {
+		t.Run(name, func(t *testing.T) {
+			input := filepath.Join(directory, name+".ttf")
+			output := filepath.Join(t.TempDir(), name+".otf")
+
+			source := fixture(t, input)
+
+			converted, report, err := source.Convert(fonts.CFF, fonts.ConvertOptions{Strict: true})
+			if !errors.Is(err, fonts.ErrLossyConversion) || converted != nil || report == nil || len(report.Losses) == 0 {
+				t.Fatalf("strict metric conflict: font=%v report=%+v err=%v", converted, report, err)
+			}
+
+			command := exec.Command(binary, "convert", "--strict", "--to", "otf", "--out-dir", filepath.Dir(output), input)
+
+			message, err := command.CombinedOutput()
+			if err == nil || !strings.Contains(string(message), "conflicting") {
+				t.Fatalf("strict CLI metric conflict: %v\n%s", err, message)
+			}
+
+			t.Logf("strict refusal:\n%s", message)
+
+			_, err = os.Stat(output)
+			if !os.IsNotExist(err) {
+				t.Fatalf("metric conflict published output: %v", err)
+			}
+
+			command = exec.Command(binary, "convert", "--to", "otf", "--out-dir", filepath.Dir(output), input)
+
+			message, err = command.CombinedOutput()
+			if err != nil || !strings.Contains(string(message), "loss:") || !strings.Contains(string(message), "conflicting") {
+				t.Fatalf("ordinary conversion must report the conflict: %v\n%s", err, message)
+			}
+		})
 	}
 
 	t.Run("unrepresentable", func(t *testing.T) {

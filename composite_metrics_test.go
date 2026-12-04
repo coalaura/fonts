@@ -3,8 +3,10 @@ package fonts_test
 import (
 	"image"
 	"math"
+	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/coalaura/fonts"
@@ -36,8 +38,28 @@ func TestIndependentCompositeMetrics(t *testing.T) {
 			command := exec.Command(binary, "convert", "--strict", "--to", "otf", input)
 
 			output, err := command.CombinedOutput()
+
+			conflict := name == "metrics-hvar-lsb" || name == "metrics-vvar-origin" || name == "metrics-vvar-bearing"
+			if conflict {
+				if err == nil || !strings.Contains(string(output), "conflicting") {
+					t.Fatalf("strict conversion accepted conflicting metrics: %v\n%s", err, output)
+				}
+
+				_, statErr := os.Stat(emitted)
+				if !os.IsNotExist(statErr) {
+					t.Fatalf("strict conflict published output: %v", statErr)
+				}
+
+				command = exec.Command(binary, "convert", "--to", "otf", input)
+
+				output, err = command.CombinedOutput()
+				if !strings.Contains(string(output), "conflicting") {
+					t.Fatalf("ordinary conversion omitted metric loss: %s", output)
+				}
+			}
+
 			if err != nil {
-				t.Fatalf("strict CLI conversion: %v\n%s", err, output)
+				t.Fatalf("CLI conversion: %v\n%s", err, output)
 			}
 
 			paths := []string{input, emitted}
@@ -88,10 +110,6 @@ func checkCompositeVerticalMetrics(t *testing.T, source *fonts.Font, name string
 
 			if name == "metrics-vvar" || name == "metrics-vvar-origin" || name == "metrics-vvar-bearing" {
 				advance = 1000 + 300*scalar
-			}
-
-			if name == "metrics-vvar-origin" {
-				bearing = 200 + 60*scalar
 			}
 
 			if name == "metrics-vvar-bearing" {

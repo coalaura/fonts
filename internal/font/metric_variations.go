@@ -151,7 +151,7 @@ func (font *Font) MetricsAt(vertical bool, coordinates map[Tag]float64) ([]Metri
 				return nil, err
 			}
 
-			if vertical && binary.BigEndian.Uint32(font.tables[tag][20:]) != 0 {
+			if vertical && !font.HasTable("glyf") && binary.BigEndian.Uint32(font.tables[tag][20:]) != 0 {
 				origin, err = metricDeltaAt(font.tables[tag], store, uint16(glyph), 20, scalars)
 				if err != nil {
 					return nil, err
@@ -335,7 +335,7 @@ func (operation *metricOperation) metricDeltas(glyphID uint16, region Region) ([
 			continue
 		}
 
-		if binary.BigEndian.Uint32(font.tables[tag][20:]) != 0 {
+		if !font.HasTable("glyf") && binary.BigEndian.Uint32(font.tables[tag][20:]) != 0 {
 			result[2].Y, err = metricDelta(font.tables[tag], store, glyphID, 20, region)
 			if err != nil {
 				return result, err

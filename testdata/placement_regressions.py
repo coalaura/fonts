@@ -56,8 +56,6 @@ def check_vertical_harfbuzz(path, mode):
 				x_origin = 300 + 100 * scalar if inherited else 300
 				if mode.startswith("metrics-vvar"):
 					advance = 1000 + 300 * scalar
-				if mode in ("metrics-vvar-origin", "metrics-vvar-bearing"):
-					origin = 900 + 60 * scalar
 				x, y = ct.c_int(), ct.c_int()
 				assert harfbuzz.hb_font_get_glyph_v_origin(font, glyph, ct.byref(x), ct.byref(y))
 				assert (x.value, y.value) == (x_origin, origin), (path, weight, glyph, x.value, y.value, origin)

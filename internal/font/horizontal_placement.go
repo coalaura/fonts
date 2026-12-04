@@ -65,6 +65,12 @@ func (operation *metricOperation) correctHorizontalPlacement(glyph uint16, regio
 	}
 
 	if stable || horizontalMinimumStable(base, deltas, regions, leftmost) {
+		// Isolated region evaluations can have a different minimum even when
+		// this point stays leftmost at every reachable variation coordinate.
+		for index, region := range regions {
+			outline.translateVariation(region, minima[index]-deltas[index][leftmost])
+		}
+
 		return nil
 	}
 
@@ -251,13 +257,23 @@ func (outline *variableOutline) addHorizontalCorrection(axis, axes int, support 
 	region := make(Region, axes)
 	region[axis] = support
 
+	outline.translateVariation(region, correction)
+
+	return nil
+}
+
+func (outline *variableOutline) translateVariation(region Region, correction float64) {
+	if math.Abs(correction) < 1e-8 {
+		return
+	}
+
 	for index := range outline.variations {
 		variation := &outline.variations[index]
 		if regionsEqual(region, variation.region) {
 			translated := Outline{Segments: variation.deltas}
 			translateOutline(&translated, Vector{X: correction})
 
-			return nil
+			return
 		}
 	}
 
@@ -270,11 +286,51 @@ func (outline *variableOutline) addHorizontalCorrection(axis, axes int, support 
 	translated := Outline{Segments: variation.deltas}
 	translateOutline(&translated, Vector{X: correction})
 	outline.variations = append(outline.variations, variation)
-
-	return nil
 }
 
 func horizontalMinimumStable(base *expandedGlyph, deltas [][]float64, regions []Region, leftmost int) bool {
+	active := make([]Region, 0, len(regions))
+
+	for index, region := range regions {
+		for _, delta := range deltas[index] {
+			if delta != deltas[index][leftmost] {
+				active = append(active, region)
+
+				break
+			}
+		}
+	}
+
+	if len(active) == 0 {
+		return true
+	}
+
+	grid, vertices := placementGrid(active)
+	if vertices == 0 {
+		return false
+	}
+
+	coordinates := make([]float64, len(grid))
+	sides := make([]int, len(grid))
+	positions := make([]float64, len(base.points))
+
+	// Point differences are multi-affine between support knots. Their extrema
+	// occur at reachable cell corners, including both limits of a jump.
+	for vertex := range vertices {
+		placementVertex(grid, vertex, coordinates, sides)
+		horizontalPositions(positions, base, deltas, regions, coordinates, sides)
+
+		for _, position := range positions {
+			if position < positions[leftmost]-1e-8 {
+				return false
+			}
+		}
+	}
+
+	return true
+}
+
+func placementGrid(regions []Region) ([][]placementCoordinate, int) {
 	grid := make([][]placementCoordinate, len(regions[0]))
 	vertices := 1
 
@@ -282,14 +338,8 @@ func horizontalMinimumStable(base *expandedGlyph, deltas [][]float64, regions []
 		knots := []float64{-1, 0, 1}
 		active := false
 
-		for index, region := range regions {
-			uniform := true
-
-			for _, delta := range deltas[index] {
-				uniform = uniform && delta == deltas[index][leftmost]
-			}
-
-			if uniform || region[axis].Peak == 0 {
+		for _, region := range regions {
+			if region[axis].Peak == 0 {
 				continue
 			}
 
@@ -320,38 +370,22 @@ func horizontalMinimumStable(base *expandedGlyph, deltas [][]float64, regions []
 		}
 
 		if len(grid[axis]) > 4096/vertices {
-			return false
+			return nil, 0
 		}
 
 		vertices *= len(grid[axis])
 	}
 
-	coordinates := make([]float64, len(grid))
-	sides := make([]int, len(grid))
-	positions := make([]float64, len(base.points))
+	return grid, vertices
+}
 
-	// Point differences are multi-affine between support knots. Their extrema
-	// occur at reachable cell corners, including both limits of a jump.
-	for vertex := range vertices {
-		remaining := vertex
-
-		for axis, values := range grid {
-			coordinate := values[remaining%len(values)]
-			coordinates[axis] = coordinate.value
-			sides[axis] = coordinate.side
-			remaining /= len(values)
-		}
-
-		horizontalPositions(positions, base, deltas, regions, coordinates, sides)
-
-		for _, position := range positions {
-			if position < positions[leftmost]-1e-8 {
-				return false
-			}
-		}
+func placementVertex(grid [][]placementCoordinate, vertex int, coordinates []float64, sides []int) {
+	for axis, values := range grid {
+		coordinate := values[vertex%len(values)]
+		coordinates[axis] = coordinate.value
+		sides[axis] = coordinate.side
+		vertex /= len(values)
 	}
-
-	return true
 }
 
 func placementScalar(region Region, coordinates []float64, sides []int) float64 {

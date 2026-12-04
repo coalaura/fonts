@@ -118,6 +118,7 @@ func (font *Font) convert(flavor Flavor, options ConvertOptions) (*Font, *Conver
 	}
 
 	outlines := make([]variableOutline, font.GlyphCount())
+	report := &ConversionReport{}
 
 	for index := range outlines {
 		outline, outlineErr := operation.variableOutline(uint16(index), regions)
@@ -126,6 +127,16 @@ func (font *Font) convert(flavor Flavor, options ConvertOptions) (*Font, *Conver
 		}
 
 		outlines[index] = *outline
+
+		err = operation.conversionMetricLosses(uint16(index), regions, outline, report)
+		if err != nil {
+			return nil, report, err
+		}
+
+		if options.Strict && len(report.Losses) > 0 {
+			return nil, report, ErrLossyConversion
+		}
+
 		reverseOutline(&outlines[index].outline)
 
 		for variation := range outlines[index].variations {
@@ -137,7 +148,6 @@ func (font *Font) convert(flavor Flavor, options ConvertOptions) (*Font, *Conver
 	}
 
 	result := font.Clone()
-	report := &ConversionReport{}
 
 	if flavor == CFF && len(variations.Axes) == 0 {
 		unresolvedOverlap := false
@@ -217,8 +227,7 @@ func (font *Font) convert(flavor Flavor, options ConvertOptions) (*Font, *Conver
 				return nil, nil, err
 			}
 
-			verticalVariations := font.tables["VVAR"]
-			if font.IsVariable() && (len(verticalVariations) < 24 || binary.BigEndian.Uint32(verticalVariations[20:]) == 0) {
+			if font.IsVariable() {
 				result.tables["VVAR"], err = encodeMetricVariations(operation, outlines, len(variations.Axes), true)
 				if err != nil {
 					return nil, nil, err
