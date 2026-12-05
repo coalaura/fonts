@@ -72,6 +72,7 @@ func renderCommand(ctx context.Context, command *cli.Command) error {
 	var (
 		family   string
 		designer string
+		producer string
 		metadata strings.Builder
 	)
 
@@ -121,6 +122,7 @@ func renderCommand(ctx context.Context, command *cli.Command) error {
 		if index == 0 {
 			family = info.Family
 			designer = specimenName(source, 9)
+			producer = specimenName(source, 8)
 
 			post, _ := source.Table("post")
 
@@ -143,7 +145,7 @@ func renderCommand(ctx context.Context, command *cli.Command) error {
 		styles = append(styles, specimenStyles(source, info.Subfamily, variations)...)
 	}
 
-	sheet, err := makeSpecimen(styles, family, designer, metadata.String(), monospace)
+	sheet, err := makeSpecimen(styles, family, designer, producer, metadata.String(), monospace)
 	if err != nil {
 		return err
 	}

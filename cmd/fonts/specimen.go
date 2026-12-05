@@ -133,7 +133,7 @@ func (layout *specimenLayout) paragraph(style *specimenStyle, text string, top i
 	return layout.line(style, line, 29, specimenMargin, top, specimenRight-specimenMargin, specimenInk)
 }
 
-func makeSpecimen(styles []specimenStyle, family, designer, metadata string, monospace bool) (*image.RGBA, error) {
+func makeSpecimen(styles []specimenStyle, family, designer, producer, metadata string, monospace bool) (*image.RGBA, error) {
 	neutral, err := fonts.Decode(goregular.TTF)
 	if err != nil {
 		return nil, err
@@ -164,8 +164,22 @@ func makeSpecimen(styles []specimenStyle, family, designer, metadata string, mon
 	top := layout.line(&labels, metadata, 17, specimenMargin, 68, 1424, specimenAccent) + 36
 	top = layout.label(primary, &labels, family, 112, specimenMargin, top, 1424, specimenInk) + 24
 
+	credits := ""
+
 	if designer != "" {
-		top = layout.label(&labels, primary, "Designed by "+designer, 20, specimenMargin, top, 1424, specimenMuted) + 14
+		credits = "Designed by " + designer
+	}
+
+	if producer != "" {
+		if credits != "" {
+			credits += "  /  "
+		}
+
+		credits += "Produced by " + producer
+	}
+
+	if credits != "" {
+		top = layout.label(&labels, primary, credits, 20, specimenMargin, top, 1424, specimenMuted) + 14
 	}
 
 	top += 30
