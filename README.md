@@ -311,7 +311,7 @@ if err != nil {
 - `Tolerance`: Maximum cubic-to-quadratic approximation error in font units before integer quantization. `0` defaults to `0.25`.
 - `Strict`: When `true`, rejects any conversion that reports information loss or geometric approximation (`fonts.ErrLossyConversion`).
 
-This is the same reported-loss guarantee as CLI `--strict`. Without explicit vertical metrics, renderer-synthesized glyph positions may change after TTF/OTF conversion even if strict conversion succeeds.
+This is the same reported-loss guarantee as CLI `--strict`. Without explicit vertical metrics, renderer-synthesized glyph positions may change after TTF/OTF conversion even if strict conversion succeeds. Even with preserved encoded vertical metrics, callers using FreeType's `vertBearingY` can observe a TTF/CFF2 difference: FreeType 2.13.3 and 2.15.0 can report 60 px for a variable TTF but 50 px for its converted OTF at 100 px/em, while `MetricsAt` preserves the mapped top bearing and advance and HarfBuzz preserves the vertical origin. Strict conversion succeeds in this case because the encoded metrics are preserved; renderer-derived bearings are not guaranteed to match.
 
 `fonts.ConversionReport` summarizes what changed during `Convert`, `Create` or `SetOutlines`:
 

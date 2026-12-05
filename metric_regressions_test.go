@@ -16,19 +16,10 @@ type metricRegression struct {
 	name   string
 	metric string
 	glyphs []int
+	reason string
 }
 
 func TestIndependentVariableMetrics(t *testing.T) {
-	directory := t.TempDir()
-
-	python := independentTool(t, "PYTHON", "python3")
-	independentTool(t, "HB_SHAPE", "hb-shape")
-
-	runIndependent(t, python, "-B", "testdata/metric_regressions.py", "prepare", directory)
-
-	binary := filepath.Join(directory, "fonts")
-	runIndependent(t, "go", "build", "-o", binary, "./cmd/fonts")
-
 	cases := []metricRegression{
 		{name: "hvar-conflict", metric: "HVAR advance width", glyphs: []int{2, 3}},
 		{name: "vvar-conflict", metric: "VVAR advance height", glyphs: []int{2, 3}},
@@ -40,6 +31,37 @@ func TestIndependentVariableMetrics(t *testing.T) {
 		{name: "top-between-peaks", metric: "VVAR top side bearing", glyphs: []int{1}},
 	}
 
+	checkMetricRegressions(t, cases)
+}
+
+func TestIndependentFourAxisVerticalMetrics(t *testing.T) {
+	cases := []metricRegression{{name: "top-four-axis"}}
+	checkMetricRegressions(t, cases)
+}
+
+func TestIndependentFreeTypeVerticalBearing(t *testing.T) {
+	cases := []metricRegression{{name: "top-bearing-dip"}}
+	checkMetricRegressions(t, cases)
+}
+
+func TestIndependentVerticalVerificationBudget(t *testing.T) {
+	cases := []metricRegression{{name: "top-budget", metric: "VVAR top side bearing", glyphs: []int{1}, reason: "verification budget exhausted"}}
+	checkMetricRegressions(t, cases)
+}
+
+func checkMetricRegressions(t *testing.T, cases []metricRegression) {
+	t.Helper()
+
+	directory := t.TempDir()
+
+	python := independentTool(t, "PYTHON", "python3")
+	independentTool(t, "HB_SHAPE", "hb-shape")
+
+	runIndependent(t, python, "-B", "testdata/metric_regressions.py", "prepare", directory)
+
+	binary := filepath.Join(directory, "fonts")
+	runIndependent(t, "go", "build", "-o", binary, "./cmd/fonts")
+
 	modes := []bool{false, true}
 
 	for _, regression := range cases {
@@ -49,6 +71,11 @@ func TestIndependentVariableMetrics(t *testing.T) {
 				source := fixture(t, input)
 
 				conflict := len(regression.glyphs) != 0
+				reason := regression.reason
+
+				if reason == "" {
+					reason = "conflicting"
+				}
 
 				converted, report, err := source.Convert(fonts.CFF, fonts.ConvertOptions{Strict: strict})
 
@@ -71,8 +98,12 @@ func TestIndependentVariableMetrics(t *testing.T) {
 				}
 
 				for index, glyph := range expectedGlyphs {
-					if !strings.Contains(report.Losses[index], fmt.Sprintf("glyph %d:", glyph)) || !strings.Contains(report.Losses[index], regression.metric) {
+					if !strings.Contains(report.Losses[index], fmt.Sprintf("glyph %d:", glyph)) || !strings.Contains(report.Losses[index], regression.metric) || !strings.Contains(report.Losses[index], reason) {
 						t.Fatalf("missing glyph/metric identification: %q", report.Losses[index])
+					}
+
+					if regression.reason != "" && (!strings.Contains(report.Losses[index], "could not verify") || strings.Contains(report.Losses[index], "conflicting")) {
+						t.Fatalf("unverified metric reported as a conflict: %q", report.Losses[index])
 					}
 				}
 
@@ -84,6 +115,10 @@ func TestIndependentVariableMetrics(t *testing.T) {
 
 					libraryOutput := filepath.Join(t.TempDir(), "library.otf")
 					writeTestFile(t, libraryOutput, data)
+
+					if regression.name == "top-bearing-dip" {
+						checkDippingVerticalMetrics(t, source, fixture(t, libraryOutput))
+					}
 
 					runIndependent(t, python, "-B", "testdata/metric_regressions.py", regression.name, input, libraryOutput)
 				}
@@ -103,8 +138,12 @@ func TestIndependentVariableMetrics(t *testing.T) {
 				t.Logf("CLI:\n%s", message)
 
 				if conflict {
-					if !strings.Contains(string(message), regression.metric) || !strings.Contains(string(message), "conflicting") {
-						t.Fatalf("CLI missing conflict: %v\n%s", err, message)
+					if !strings.Contains(string(message), regression.metric) || !strings.Contains(string(message), reason) {
+						t.Fatalf("CLI missing metric diagnostic: %v\n%s", err, message)
+					}
+
+					if regression.reason != "" && (!strings.Contains(string(message), "glyph 1:") || !strings.Contains(string(message), "could not verify") || strings.Contains(string(message), "conflicting")) {
+						t.Fatalf("CLI missing unverified glyph diagnostic: %v\n%s", err, message)
 					}
 				} else if strings.Contains(string(message), "loss:") {
 					t.Fatalf("unexpected CLI loss:\n%s", message)
@@ -128,7 +167,54 @@ func TestIndependentVariableMetrics(t *testing.T) {
 				}
 
 				runIndependent(t, python, "-B", "testdata/metric_regressions.py", regression.name, input, output)
+
+				if regression.name == "top-bearing-dip" {
+					checkDippingVerticalMetrics(t, source, fixture(t, output))
+				}
 			})
+		}
+	}
+}
+
+func checkDippingVerticalMetrics(t *testing.T, source, reopened *fonts.Font) {
+	t.Helper()
+
+	if !reopened.HasTable("CFF2") {
+		t.Fatal("converted variable font has no CFF2 table")
+	}
+
+	weights := []float64{400, 650, 900}
+	readers := []*fonts.Font{source, reopened}
+
+	for _, weight := range weights {
+		bearing := int16(500)
+		height := 300.0
+
+		if weight == 650 {
+			bearing = 600
+			height = 200
+		}
+
+		coordinates := map[fonts.Tag]float64{"wght": weight}
+
+		for index, reader := range readers {
+			metrics, err := reader.MetricsAt(true, coordinates)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if metrics[1].Bearing != bearing || metrics[1].Advance != 1000 {
+				t.Fatalf("reader %d at weight %g: metrics %+v, want bearing %d and advance 1000", index, weight, metrics[1], bearing)
+			}
+
+			outline, err := reader.Outline(1, coordinates)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if outline.Bounds().MaxY != height {
+				t.Fatalf("reader %d at weight %g: upper edge %g, want %g", index, weight, outline.Bounds().MaxY, height)
+			}
 		}
 	}
 }

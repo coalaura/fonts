@@ -7,6 +7,14 @@ import (
 	"slices"
 )
 
+const (
+	placementAgreement placementVerification = iota
+	placementConflict
+	placementBudgetExhausted
+)
+
+type placementVerification uint8
+
 // Metric maps and native TrueType placement can disagree. A CFF outline cannot
 // preserve both positions; report the conflict before strict conversion returns.
 func (operation *metricOperation) conversionMetricLosses(glyph uint16, regions []Region, outline *variableOutline, report *ConversionReport) error {
@@ -127,8 +135,13 @@ func (operation *metricOperation) conversionMetricLosses(glyph uint16, regions [
 	if checkBearing {
 		bearingBase := float64(operation.verticalMetrics[glyph].Bearing) - base.phantoms[2].Y
 
-		if !verticalEnvelopeZero(base, verticalDeltas, regions, bearingBase, bearingDeltas) {
+		verification := verticalEnvelopeZero(base, verticalDeltas, regions, bearingBase, bearingDeltas)
+
+		switch verification {
+		case placementConflict:
 			report.Losses = append(report.Losses, fmt.Sprintf("glyph %d: conflicting VVAR top side bearing and vertical origin envelope", glyph))
+		case placementBudgetExhausted:
+			report.Losses = append(report.Losses, fmt.Sprintf("glyph %d: could not verify VVAR top side bearing against vertical origin envelope: verification budget exhausted", glyph))
 		}
 	}
 
@@ -208,9 +221,33 @@ func (operation *metricOperation) metricComponent(glyph uint16, depth int) (uint
 	return glyph, nil
 }
 
-func verticalEnvelopeZero(base *expandedGlyph, deltas [][]float64, regions []Region, bearing float64, bearingDeltas []float64) bool {
+func verticalEnvelopeZero(base *expandedGlyph, deltas [][]float64, regions []Region, bearing float64, bearingDeltas []float64) placementVerification {
 	if len(base.points) == 0 {
-		return placementFunctionZero(bearing, regions, bearingDeltas)
+		return verifyPlacementFunction(bearing, regions, bearingDeltas)
+	}
+
+	// Each region scalar is in [0, 1]. Independent coefficient bounds can prove
+	// that a fixed upper point dominates without multiplying axis grid sizes.
+	// An inconclusive bound still needs the grid, including contour switches.
+	upperPoint := false
+	bounded := true
+
+	for point, position := range base.points {
+		upper := position.Y + bearing
+		fixed := math.Abs(upper) < 1e-8
+
+		for index := range regions {
+			delta := deltas[index][point] + bearingDeltas[index]
+			upper += max(0, delta)
+			fixed = fixed && delta == 0
+		}
+
+		upperPoint = upperPoint || fixed
+		bounded = bounded && upper < 1e-8
+	}
+
+	if upperPoint && bounded {
+		return placementAgreement
 	}
 
 	active := make([]Region, 0, len(regions))
@@ -232,12 +269,16 @@ func verticalEnvelopeZero(base *expandedGlyph, deltas [][]float64, regions []Reg
 			maximum = max(maximum, point.Y+bearing)
 		}
 
-		return math.Abs(maximum) < 1e-8
+		if math.Abs(maximum) < 1e-8 {
+			return placementAgreement
+		}
+
+		return placementConflict
 	}
 
 	grid, vertices := placementGrid(active)
 	if vertices == 0 {
-		return false
+		return placementBudgetExhausted
 	}
 
 	// Corner checks bound every point below the origin-minus-bearing function.
@@ -258,7 +299,7 @@ func verticalEnvelopeZero(base *expandedGlyph, deltas [][]float64, regions []Reg
 		}
 
 		if len(grid[axis]) > 4096/vertices {
-			return false
+			return placementBudgetExhausted
 		}
 
 		vertices *= len(grid[axis])
@@ -284,14 +325,18 @@ func verticalEnvelopeZero(base *expandedGlyph, deltas [][]float64, regions []Reg
 		}
 
 		if math.Abs(slices.Max(positions)) >= 1e-8 {
-			return false
+			return placementConflict
 		}
 	}
 
-	return true
+	return placementAgreement
 }
 
 func placementFunctionZero(base float64, regions []Region, deltas []float64) bool {
+	return verifyPlacementFunction(base, regions, deltas) == placementAgreement
+}
+
+func verifyPlacementFunction(base float64, regions []Region, deltas []float64) placementVerification {
 	active := make([]Region, 0, len(regions))
 
 	for index, delta := range deltas {
@@ -301,12 +346,16 @@ func placementFunctionZero(base float64, regions []Region, deltas []float64) boo
 	}
 
 	if len(active) == 0 {
-		return math.Abs(base) < 1e-8
+		if math.Abs(base) < 1e-8 {
+			return placementAgreement
+		}
+
+		return placementConflict
 	}
 
 	grid, vertices := placementGrid(active)
 	if vertices == 0 {
-		return false
+		return placementBudgetExhausted
 	}
 
 	coordinates := make([]float64, len(grid))
@@ -324,9 +373,9 @@ func placementFunctionZero(base float64, regions []Region, deltas []float64) boo
 		}
 
 		if math.Abs(value) >= 1e-8 {
-			return false
+			return placementConflict
 		}
 	}
 
-	return true
+	return placementAgreement
 }
