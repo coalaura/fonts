@@ -12,6 +12,7 @@ import (
 	"github.com/andybalholm/brotli"
 	"github.com/coalaura/fonts/internal/font"
 	"github.com/coalaura/fonts/internal/sfnt"
+	"github.com/coalaura/fonts/internal/woff2dir"
 )
 
 const collectionFlavor = 0x74746366
@@ -40,18 +41,6 @@ type container struct {
 	major       uint16
 	minor       uint16
 	collection  bool
-}
-
-var knownTags = [...]font.Tag{
-	"cmap", "head", "hhea", "hmtx", "maxp", "name", "OS/2", "post",
-	"cvt ", "fpgm", "glyf", "loca", "prep", "CFF ", "VORG", "EBDT",
-	"EBLC", "gasp", "hdmx", "kern", "LTSH", "PCLT", "VDMX", "vhea",
-	"vmtx", "BASE", "GDEF", "GPOS", "GSUB", "EBSC", "JSTF", "MATH",
-	"CBDT", "CBLC", "COLR", "CPAL", "SVG ", "sbix", "acnt", "avar",
-	"bdat", "bloc", "bsln", "cvar", "fdsc", "feat", "fmtx", "fvar",
-	"gvar", "hsty",
-	"just", "lcar", "mort", "morx", "opbd", "prop", "trak", "Zapf",
-	"Silf", "Glat", "Gloc", "Feat", "Sill",
 }
 
 func (Codec) Decode(data []byte) (*font.Font, error) {
@@ -257,7 +246,7 @@ func parse(data []byte) (*container, error) {
 		if tagIndex == 63 {
 			entry.tag = font.Tag(input.take(4))
 		} else {
-			entry.tag = knownTags[tagIndex]
+			entry.tag = woff2dir.Tags[tagIndex]
 		}
 
 		entry.length = input.base128()
@@ -599,7 +588,7 @@ func encodeFonts(fonts []*font.Font, collection bool, quality int) ([]byte, erro
 	for _, entry := range entries {
 		tagIndex := byte(63)
 
-		for index, tag := range knownTags {
+		for index, tag := range woff2dir.Tags {
 			if tag == entry.tag {
 				tagIndex = byte(index)
 

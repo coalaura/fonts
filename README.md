@@ -155,6 +155,22 @@ func main() {
 
 `fonts.Decode` and `fonts.Read` automatically detect TrueType, OpenType CFF/CFF2, WOFF 1.0 and WOFF 2.0 inputs. Use `ttf.Encode`, `otf.Encode`, `woff.Encode` or `woff2.Encode` for format-specific encoding or `fonts.Encode` to write an uncompressed SFNT preserving the font's current flavor.
 
+For directory scans, `fonts.ReadMetadataFile(path)` or `fonts.ReadMetadata(readerAt, size)` reads only default-face information and variation axes/instances. Static fonts have empty variations; collections return `ErrCollection`. These APIs validate directory bounds, size limits and consumed metadata, including selected SFNT/WOFF table checksums, but do not validate unrelated tables, padding, whole-font checksums or optional container metadata. WOFF2 streams through the last required table without reconstructing outlines; metadata near the end can require nearly all compressed input, and Brotli may read ahead. Unconsumed stream data and its end marker are not checked. Use full decoding when full validation is needed.
+
+```go
+metadata, err := fonts.ReadMetadataFile("SourceSerif4Variable-Roman.otf.woff2")
+if err != nil {
+	panic(err)
+}
+
+fmt.Printf("%s: default weight %d\n", metadata.Info.Family, metadata.Info.Weight)
+for _, axis := range metadata.Variations.Axes {
+	if axis.Tag == "wght" {
+		fmt.Printf("wght range: %g-%g\n", axis.Minimum, axis.Maximum)
+	}
+}
+```
+
 `woff.EncodeWithQuality(face, quality)` accepts zlib levels `0`-`9`; `woff.Encode` and `woff.Codec.Encode` default to `6`. Invalid levels return `ErrInvalid`. Tables retain their contents except for SFNT `head` checksum adjustment and removal of invalidated `DSIG` signatures. Metadata must be UTF-8 WOFF metadata XML when encoding. When decoding, invalid optional metadata content is ignored, while invalid container layout, table checksums, decompressed lengths and size-limit violations are errors.
 
 `woff2.EncodeWithQuality(face, quality)` and `woff2.EncodeCollectionWithQuality(collection, quality)` accept Brotli levels `0`-`11` for both font data and metadata. The existing encoding APIs use level `9`; level `11` is slower and generally smaller. Invalid levels return `ErrInvalid`.
