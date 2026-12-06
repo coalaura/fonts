@@ -28,6 +28,12 @@ type metadataReadFailure struct {
 	context string
 }
 
+type metadataPartialErrorReader struct {
+	data    []byte
+	failAt  int64
+	partial int
+}
+
 func (reader *metadataFailingReader) ReadAt(data []byte, offset int64) (int, error) {
 	if offset >= reader.failAt {
 		return 0, reader.err
@@ -36,6 +42,21 @@ func (reader *metadataFailingReader) ReadAt(data []byte, offset int64) (int, err
 	count := copy(data, reader.data[offset:reader.failAt])
 	if count < len(data) {
 		return count, reader.err
+	}
+
+	return count, nil
+}
+
+func (reader *metadataPartialErrorReader) ReadAt(data []byte, offset int64) (int, error) {
+	if offset >= reader.failAt || reader.partial > 0 {
+		return 0, io.EOF
+	}
+
+	count := copy(data, reader.data[offset:reader.failAt])
+	if count < len(data) {
+		reader.partial = count
+
+		return count, fs.ErrPermission
 	}
 
 	return count, nil
@@ -158,6 +179,47 @@ func TestMetadataReaderErrors(t *testing.T) {
 		if !errors.Is(err, fs.ErrPermission) {
 			t.Fatalf("WOFF2 directory offset %d: %v", offset, err)
 		}
+	}
+}
+
+func TestMetadataWOFF2PartialReadError(t *testing.T) {
+	orders := []bool{false, true}
+
+	for _, early := range orders {
+		name := "late"
+
+		if early {
+			name = "early"
+		}
+
+		t.Run(name, func(t *testing.T) {
+			data := orderedMetadataWOFF2(t, early)
+			expected := fullMetadata(t, data)
+
+			// Late metadata follows the large incompressible table, so this
+			// failure forces Brotli to request more input before reaching it.
+			failAt := int64(len(data) / 2)
+
+			if early {
+				// A partial Brotli input chunk already contains all early metadata.
+				failAt = 32 * 1024
+			}
+
+			reader := &metadataPartialErrorReader{data: data, failAt: failAt}
+			actual, err := fonts.ReadMetadata(reader, int64(len(data)))
+
+			if reader.partial == 0 {
+				t.Fatal("reader did not return bytes with the permission error")
+			}
+
+			if early {
+				if err != nil || !reflect.DeepEqual(actual, expected) {
+					t.Fatalf("completed metadata: metadata=%+v, error=%v", actual, err)
+				}
+			} else if !errors.Is(err, fs.ErrPermission) {
+				t.Fatalf("partial-read permission error: %v", err)
+			}
+		})
 	}
 }
 
