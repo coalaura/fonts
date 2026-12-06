@@ -1,6 +1,7 @@
 package fonts
 
 import (
+	"bufio"
 	"compress/zlib"
 	"encoding/binary"
 	"errors"
@@ -101,10 +102,12 @@ func readWOFFMetadata(reader io.ReaderAt, size int64) (*Metadata, error) {
 	return readMetadataTables(reader, size, entries, true)
 }
 
-func inflateMetadataTable(input io.Reader, length int64) ([]byte, error) {
+func inflateMetadataTable(section *io.SectionReader, length int64) ([]byte, error) {
+	input := bufio.NewReader(section)
+
 	reader, err := zlib.NewReader(input)
 	if err != nil {
-		return nil, fmt.Errorf("%w: zlib header: %v", ErrInvalid, err)
+		return nil, fmt.Errorf("%w: zlib header: %w", ErrInvalid, err)
 	}
 
 	defer reader.Close()
@@ -113,14 +116,29 @@ func inflateMetadataTable(input io.Reader, length int64) ([]byte, error) {
 
 	_, err = io.ReadFull(reader, data)
 	if err != nil {
-		return nil, fmt.Errorf("%w: zlib stream: %v", ErrInvalid, err)
+		return nil, fmt.Errorf("%w: zlib stream: %w", ErrInvalid, err)
 	}
 
 	var extra [1]byte
 
 	count, err := reader.Read(extra[:])
+	if err != nil && !errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("%w: zlib trailer: %w", ErrInvalid, err)
+	}
+
 	if count != 0 || !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("%w: zlib length or checksum", ErrInvalid)
+	}
+
+	// The ByteReader prevents hidden zlib read-ahead; subtract our buffered bytes
+	// to distinguish stream contents from bytes merely fetched from the section.
+	position, err := section.Seek(0, io.SeekCurrent)
+	if err != nil {
+		return nil, err
+	}
+
+	if position-int64(input.Buffered()) != section.Size() {
+		return nil, fmt.Errorf("%w: zlib compressed length", ErrInvalid)
 	}
 
 	return data, nil

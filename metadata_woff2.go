@@ -24,15 +24,16 @@ func readWOFF2Metadata(reader io.ReaderAt, size int64) (*Metadata, error) {
 		return nil, err
 	}
 
-	if int64(binary.BigEndian.Uint32(header[8:])) != size || binary.BigEndian.Uint16(header[14:]) != 0 {
+	if int64(binary.BigEndian.Uint32(header[8:])) != size {
 		return nil, fmt.Errorf("%w: WOFF2 header", ErrInvalid)
 	}
 
 	count := int(binary.BigEndian.Uint16(header[12:]))
 	compressedSize := int64(binary.BigEndian.Uint32(header[20:]))
-	declared := int64(binary.BigEndian.Uint32(header[16:]))
 
-	if count > 4095 || declared > font.MaxSize {
+	// WOFF2 readers ignore reserved and the advisory totalSfntSize. Limits use
+	// the file size and validated directory lengths instead.
+	if count > 4095 {
 		return nil, ErrLimit
 	}
 
@@ -84,7 +85,7 @@ func readWOFF2Metadata(reader io.ReaderAt, size int64) (*Metadata, error) {
 
 			_, err = io.ReadFull(stream, data)
 			if err != nil {
-				return nil, fmt.Errorf("%w: WOFF2 %s: %v", ErrInvalid, entry.tag, err)
+				return nil, fmt.Errorf("%w: WOFF2 %s: %w", ErrInvalid, entry.tag, err)
 			}
 
 			tables[entry.tag] = data
@@ -96,7 +97,7 @@ func readWOFF2Metadata(reader io.ReaderAt, size int64) (*Metadata, error) {
 
 				_, err = io.ReadFull(stream, scratch[:length])
 				if err != nil {
-					return nil, fmt.Errorf("%w: WOFF2 skipped table: %v", ErrInvalid, err)
+					return nil, fmt.Errorf("%w: WOFF2 skipped table: %w", ErrInvalid, err)
 				}
 
 				remaining -= length
@@ -116,7 +117,7 @@ func readWOFF2MetadataDirectory(input *bufio.Reader, count int) ([]metadataTable
 	for index := range entries {
 		flags, err := input.ReadByte()
 		if err != nil {
-			return nil, 0, 0, fmt.Errorf("%w: WOFF2 directory: %v", ErrInvalid, err)
+			return nil, 0, 0, fmt.Errorf("%w: WOFF2 directory: %w", ErrInvalid, err)
 		}
 
 		entry := &entries[index]
@@ -127,7 +128,7 @@ func readWOFF2MetadataDirectory(input *bufio.Reader, count int) ([]metadataTable
 
 			_, err = io.ReadFull(input, tag[:])
 			if err != nil {
-				return nil, 0, 0, fmt.Errorf("%w: WOFF2 tag: %v", ErrInvalid, err)
+				return nil, 0, 0, fmt.Errorf("%w: WOFF2 tag: %w", ErrInvalid, err)
 			}
 
 			entry.tag = Tag(tag[:])
@@ -189,7 +190,7 @@ func readMetadataBase128(input io.ByteReader) (int64, error) {
 	for index := range 5 {
 		value, err := input.ReadByte()
 		if err != nil {
-			return 0, fmt.Errorf("%w: WOFF2 UIntBase128: %v", ErrInvalid, err)
+			return 0, fmt.Errorf("%w: WOFF2 UIntBase128: %w", ErrInvalid, err)
 		}
 
 		if (index == 0 && value == 0x80) || result&0xfe000000 != 0 {

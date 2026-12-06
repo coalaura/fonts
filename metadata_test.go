@@ -401,13 +401,6 @@ func TestReadMetadataInvalidDirectories(t *testing.T) {
 			want: fonts.ErrInvalid,
 		},
 		{
-			name: "woff2 total limit",
-			mutate: func(data []byte) {
-				binary.BigEndian.PutUint32(data[16:], font.MaxSize+1)
-			},
-			want: fonts.ErrLimit,
-		},
-		{
 			name: "woff2 count limit",
 			mutate: func(data []byte) {
 				binary.BigEndian.PutUint16(data[12:], 4096)

@@ -215,7 +215,7 @@ func parse(data []byte) (*container, error) {
 		return nil, font.ErrLimit
 	}
 
-	if len(data) < 48 || string(data[:4]) != "wOF2" || uint64(binary.BigEndian.Uint32(data[8:])) != uint64(len(data)) || binary.BigEndian.Uint16(data[14:]) != 0 {
+	if len(data) < 48 || string(data[:4]) != "wOF2" || uint64(binary.BigEndian.Uint32(data[8:])) != uint64(len(data)) {
 		return nil, fmt.Errorf("%w: WOFF2 header", font.ErrInvalid)
 	}
 
