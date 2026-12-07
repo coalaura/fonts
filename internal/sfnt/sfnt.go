@@ -82,6 +82,27 @@ func DecodeCollection(data []byte) (*font.Collection, error) {
 	return collection, nil
 }
 
+// DecodeCollectionFace decodes only the requested member of a TTC/OTC.
+func DecodeCollectionFace(data []byte, index int) (*font.Font, error) {
+	if len(data) < 12 || len(data) > font.MaxSize || string(data[:4]) != "ttcf" {
+		return nil, fmt.Errorf("%w: collection header", font.ErrInvalid)
+	}
+
+	version := binary.BigEndian.Uint32(data[4:])
+	count := uint64(binary.BigEndian.Uint32(data[8:]))
+
+	if version != 0x10000 && version != 0x20000 || count == 0 || count > 4096 || count > uint64((len(data)-12)/4) || index < 0 || uint64(index) >= count {
+		return nil, fmt.Errorf("%w: collection directory or index", font.ErrInvalid)
+	}
+
+	if version == 0x20000 && uint64(len(data)) < 24+count*4 {
+		return nil, fmt.Errorf("%w: collection signature fields", font.ErrInvalid)
+	}
+
+	offset := font.BoundedUint32(data[12+index*4:])
+	return decodeAt(data, offset, false)
+}
+
 func Encode(value *font.Font) ([]byte, error) {
 	if value == nil {
 		return nil, fmt.Errorf("%w: nil font", font.ErrInvalid)

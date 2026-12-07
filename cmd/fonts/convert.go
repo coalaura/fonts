@@ -23,31 +23,9 @@ type conversion struct {
 }
 
 func convertCommand(ctx context.Context, command *cli.Command) error {
-	format := command.String("to")
-	if format != "ttf" && format != "otf" && format != "woff" && format != "woff2" {
-		return fmt.Errorf("unsupported output format %q: expected ttf, otf, woff or woff2", format)
-	}
-
-	quality := command.Int("woff2-quality")
-	if quality < 0 || quality > 11 {
-		return fmt.Errorf("woff2-quality must be between 0 and 11")
-	}
-
-	if command.IsSet("woff2-quality") && format != "woff2" {
-		return fmt.Errorf("woff2-quality requires WOFF2 output")
-	}
-
-	woffQuality := command.Int("woff-quality")
-	if woffQuality < 0 || woffQuality > 9 {
-		return fmt.Errorf("woff-quality must be between 0 and 9")
-	}
-
-	if command.IsSet("woff-quality") && format != "woff" {
-		return fmt.Errorf("woff-quality requires WOFF output")
-	}
-
-	if format == "woff" {
-		quality = woffQuality
+	format, quality, err := conversionSettings(command)
+	if err != nil {
+		return err
 	}
 
 	inputs := command.Args().Slice()
@@ -79,6 +57,37 @@ func convertCommand(ctx context.Context, command *cli.Command) error {
 	}
 
 	return nil
+}
+
+func conversionSettings(command *cli.Command) (string, int, error) {
+	format := command.String("to")
+	if format != "ttf" && format != "otf" && format != "woff" && format != "woff2" {
+		return "", 0, fmt.Errorf("unsupported output format %q: expected ttf, otf, woff or woff2", format)
+	}
+
+	quality := command.Int("woff2-quality")
+	if quality < 0 || quality > 11 {
+		return "", 0, fmt.Errorf("woff2-quality must be between 0 and 11")
+	}
+
+	if command.IsSet("woff2-quality") && format != "woff2" {
+		return "", 0, fmt.Errorf("woff2-quality requires WOFF2 output")
+	}
+
+	woffQuality := command.Int("woff-quality")
+	if woffQuality < 0 || woffQuality > 9 {
+		return "", 0, fmt.Errorf("woff-quality must be between 0 and 9")
+	}
+
+	if command.IsSet("woff-quality") && format != "woff" {
+		return "", 0, fmt.Errorf("woff-quality requires WOFF output")
+	}
+
+	if format == "woff" {
+		quality = woffQuality
+	}
+
+	return format, quality, nil
 }
 
 func planConversions(inputs []string, directory, format string) []conversion {
@@ -181,6 +190,12 @@ func convertFileWithQuality(job conversion, format string, strict bool, stderr i
 	if err != nil {
 		return err
 	}
+
+	return convertFontWithQuality(job, font, format, strict, stderr, quality)
+}
+
+func convertFontWithQuality(job conversion, font *fonts.Font, format string, strict bool, stderr io.Writer, quality int) error {
+	var err error
 
 	losses := make([]string, 0, 4)
 	losses = append(losses, font.SFNTLayoutChanges()...)

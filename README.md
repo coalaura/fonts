@@ -33,11 +33,22 @@ Download a prebuilt signed binary for Linux, macOS or Windows (`amd64` and `arm6
 ## CLI Usage
 
 ```sh
+fonts list [--family NAME]
+fonts export --to <ttf|otf|woff|woff2> [--out-dir DIR] [--style STYLE] [--weight WEIGHT] [--woff-quality N] [--woff2-quality N] [--strict] NAME
 fonts convert --to <ttf|otf|woff|woff2> [--out-dir DIR] [--woff-quality N] [--woff2-quality N] [--strict] FILE...
 fonts render FONT [COMPANION...] [-o PATH]
 ```
 
 ### Examples
+
+List an installed family's faces, then export its regular face (the family must be installed):
+
+```sh
+fonts list --family "Source Serif 4"
+fonts export --to woff2 --style Regular --weight 400 "Source Serif 4"
+```
+
+You can also pass an exact PostScript name from the listing, such as `SourceSerif4-Regular`. Export defaults to the current directory and names the output after the PostScript name, with filename-unsafe characters replaced by underscores. Ambiguous queries print candidate styles, weights, PostScript names, source paths and collection indices. Discovery runtime requirements are listed under [Installed fonts](#installed-fonts).
 
 Render a self-contained PNG type specimen beside the input as `ComicCode.png`:
 
@@ -88,7 +99,10 @@ fonts convert --to woff2 --strict SourceSerif4-Regular.ttf
 | Flag | Description |
 | --- | --- |
 | `--to FORMAT` | Required. Output format: `ttf`, `otf`, `woff` or `woff2`. |
-| `--out-dir DIR` | Output directory. Defaults to each input file's directory. |
+| `--out-dir DIR` | Output directory. Defaults to each input file's directory for `convert`, or the current directory for `export`. |
+| `--family NAME` | `list`: filter by exact family name, case-insensitively. |
+| `--style STYLE` | `export`: exact subfamily/style name, case-insensitively. |
+| `--weight WEIGHT` | `export`: OpenType weight from `1` to `1000`, such as `400` (regular) or `700` (bold). |
 | `--woff-quality N` | WOFF1-only zlib level `0`-`9`, default `6`. Level `0` stores tables raw; metadata still uses zlib framing. |
 | `--woff2-quality N` | WOFF2-only Brotli level `0`-`11`, default `9`. Level `11` is the slower, smaller option. |
 | `--strict` | Reject reported conversion losses and geometric approximations. |
@@ -102,7 +116,8 @@ fonts convert --to woff2 --strict SourceSerif4-Regular.ttf
 - **Overwrite safety**: Outputs are published atomically from sibling temporary files without replacing existing destinations, including files created after preflight. Duplicate batch destinations are checked using the destination filesystem's filename matching rules. Input aliases (including symbolic and hard links) are rejected. On filesystems with POSIX permissions, temporary and final files are owner-only, subject to the caller's umask; FAT/exFAT permissions follow the volume's mount policy.
 - **Loss reporting**: Reported losses (such as removed native hints, stripped `DSIG` signatures, discarded WOFF metadata/private data or curve approximation) are printed to `stderr`. Passing `--strict` fails those files instead of writing them. Valid metadata, private data and wrapper versions are retained between WOFF and WOFF2; uncompressed SFNT cannot carry these wrapper fields.
 - **Strict guarantee**: Strict mode rejects reported conversion losses and geometric approximations; it does not guarantee identical rendering. When a font lacks explicit vertical metrics, renderers may synthesize different glyph positions after TTF/OTF conversion, even when no loss is reported. Fonts with explicit vertical metrics retain those metrics across conversion.
-- **Collections**: Font collections (`.ttc`, `.otc` and WOFF2 collections) are not accepted by the CLI; extract individual faces with the library's collection APIs first.
+- **Collections**: `convert` and `render` do not accept collections directly. `export` loads the selected installed TTC/OTC member; library callers can also use the collection APIs.
+- **Installed faces**: `list` and `export` never substitute another family or style. Variable fonts represent complete faces at their default metadata, not separate synthesized styles or named instances; export retains their axes and named instances. Export uses the same compression options, loss reporting, strict checks and atomic overwrite protection as `convert`.
 
 ## Library Usage
 
@@ -150,6 +165,45 @@ func main() {
 | `github.com/coalaura/fonts/otf` | OpenType CFF/CFF2 `Codec`, `Decode`, `Encode`, `DecodeCollection` and `EncodeCollection`. |
 | `github.com/coalaura/fonts/woff` | Pure-Go single-face WOFF 1.0 `Codec`, `Decode`, `Encode` and `EncodeWithQuality`. |
 | `github.com/coalaura/fonts/woff2` | Pure-Go WOFF 2.0 `Codec`, `Decode`, `Encode`, `DecodeCollection` and `EncodeCollection`. |
+| `github.com/coalaura/fonts/system` | Installed-face discovery (`List`, `Find`) and source-preserving `Face.Load`. |
+
+### Installed fonts
+
+`system.List(ctx)` returns faces in deterministic family/style/weight/PostScript-name/path/index order. `system.Find(ctx, system.Query{...})` reads metadata without decoding outlines. `Query.Name` tries an exact, case-sensitive PostScript name first, then an exact, case-insensitive family name. Use `Query.PostScriptName` or `Query.Family` to choose explicitly; specify only one of these three name fields. Optional `Style` matches the subfamily exactly, case-insensitively, and `Weight` is an OpenType weight from 1 to 1000 (zero means any).
+
+```go
+package example
+
+import (
+	"context"
+
+	"github.com/coalaura/fonts"
+	"github.com/coalaura/fonts/system"
+)
+
+func loadInstalled(ctx context.Context) (*fonts.Font, error) {
+	face, err := system.Find(ctx, system.Query{Family: "Source Serif 4", Style: "Regular", Weight: 400})
+	if err != nil {
+		return nil, err
+	}
+
+	return face.Load()
+}
+```
+
+The loaded `*fonts.Font` can be passed directly to `render.NewFace`, encoded, or edited. `Face.Path` and its zero-based `Face.Index` identify the source, including the selected member of a TTC/OTC. Loading retains the complete variable face, axes and named instances; it does not instantiate a named instance. Source errors include the face's names, path and index. Unsupported or unreadable sources remain listed when native metadata is available, and fail explicitly on load. A source whose identifying metadata changes between discovery and load is rejected.
+
+Use `errors.Is(err, system.ErrNotFound)` for no matches and `errors.Is(err, system.ErrAmbiguous)` for multiple matches. `errors.As` into `*system.AmbiguousError` exposes all candidates in `Faces`; duplicate installations are intentionally ambiguous. Unavailable discovery returns `system.ErrUnavailable` with recovery instructions. Context cancellation propagates from discovery.
+
+All three backends support `CGO_ENABLED=0` builds. Discovery uses the current user's native font catalog and has these runtime requirements:
+
+| Platform | Discovery and runtime dependency |
+| --- | --- |
+| Linux | Fontconfig's `fc-list` on `PATH`; install the distribution's `fontconfig` package. Fontconfig configuration, including current-user font directories, is respected. |
+| macOS | Core Text through `/usr/bin/swift`; install Apple's Command Line Tools with `xcode-select --install` if unavailable. The Swift/Core Text bridge runs at discovery time. |
+| Windows | The system `dwrite.dll` (DirectWrite, Windows 7 or later). Modern Windows uses `IDWriteFactory3` to include current-user installed fonts and exclude downloadable fonts; older systems use the base system collection. No helper executable is required. |
+
+Run the opt-in native smoke test with `FONTS_NATIVE_TEST=1 go test -v -run '^TestNativeDiscovery$' ./system` (set the environment variable separately in PowerShell). CI runs native discovery on Linux, macOS and Windows. Lookup, collection export and variable-export fixture tests do not depend on the runner's installed fonts.
 
 ### Decoding, Converting and Encoding
 

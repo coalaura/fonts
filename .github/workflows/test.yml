@@ -14,6 +14,29 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  native-discovery:
+    name: Native font discovery (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, macos-15, windows-2025]
+    env:
+      CGO_ENABLED: '0'
+      FONTS_NATIVE_TEST: '1'
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Install Fontconfig and smoke-test fonts
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y fontconfig fonts-dejavu-core
+      - name: Test native discovery and fixture-backed exports
+        run: go test -count=1 -v ./system ./cmd/fonts
   test:
     name: Test (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
