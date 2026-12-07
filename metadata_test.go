@@ -680,7 +680,12 @@ func fullMetadata(t testing.TB, data []byte) *fonts.Metadata {
 		t.Fatal(err)
 	}
 
-	return &fonts.Metadata{Info: *info, Variations: *variations}
+	names, err := value.Names()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return &fonts.Metadata{Info: *info, Variations: *variations, Names: *names}
 }
 
 func metadataPayloadSpans(data []byte) ([]metadataReadSpan, []metadataReadSpan) {

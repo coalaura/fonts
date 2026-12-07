@@ -21,13 +21,17 @@ var seen = Set<String>()
 for descriptor in descriptors {
 	guard let url = CTFontDescriptorCopyAttribute(descriptor, kCTFontURLAttribute) as? URL else { continue }
 	if !seen.insert(url.path).inserted { continue }
-	sources.append([
-		"Path": url.path,
-		"Index": -1,
-		"Family": CTFontDescriptorCopyAttribute(descriptor, kCTFontFamilyNameAttribute) as? String ?? "",
-		"Style": CTFontDescriptorCopyAttribute(descriptor, kCTFontStyleNameAttribute) as? String ?? "",
-		"PostScriptName": CTFontDescriptorCopyAttribute(descriptor, kCTFontNameAttribute) as? String ?? ""
-	])
+	let members = CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor] ?? []
+	let indexed = members.isEmpty ? [descriptor] : members
+	for (index, member) in indexed.enumerated() {
+		sources.append([
+			"Path": url.path,
+			"Index": members.isEmpty ? -1 : index,
+			"Family": CTFontDescriptorCopyAttribute(member, kCTFontFamilyNameAttribute) as? String ?? "",
+			"Style": CTFontDescriptorCopyAttribute(member, kCTFontStyleNameAttribute) as? String ?? "",
+			"PostScriptName": CTFontDescriptorCopyAttribute(member, kCTFontNameAttribute) as? String ?? ""
+		])
+	}
 }
 let data = try JSONSerialization.data(withJSONObject: sources)
 FileHandle.standardOutput.write(data)

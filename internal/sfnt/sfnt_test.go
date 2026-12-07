@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/coalaura/fonts/internal/font"
 )
 
 func TestHeaderSearchFields(t *testing.T) {
@@ -50,6 +52,91 @@ func TestHeaderSearchFields(t *testing.T) {
 			})
 		}
 	}
+}
+
+func TestCollectionHeadChecksum(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "testdata", "regressions", "woff1", "validsfnt-002.ttf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	value, err := Decode(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	collection, err := EncodeCollection(&font.Collection{Fonts: []*font.Font{value, value}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	offset := int(binary.BigEndian.Uint32(collection[16:]))
+
+	headRecord := testTableRecord(t, collection, offset, "head")
+	headOffset := int(binary.BigEndian.Uint32(headRecord[8:]))
+	headLength := int(binary.BigEndian.Uint32(headRecord[12:]))
+
+	head := collection[headOffset : headOffset+headLength]
+	binary.BigEndian.PutUint32(head[8:], 0x12345678)
+	binary.BigEndian.PutUint32(headRecord[4:], Checksum(head))
+
+	decoded, err := DecodeCollectionFace(collection, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	exported, err := Encode(decoded)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = Decode(exported)
+	if err != nil {
+		t.Fatalf("collection export did not reopen: %v", err)
+	}
+
+	tags := []string{"head", "name", "glyf"}
+
+	for _, tag := range tags {
+		t.Run(tag, func(t *testing.T) {
+			broken := bytes.Clone(collection)
+			record := testTableRecord(t, broken, offset, tag)
+			start := int(binary.BigEndian.Uint32(record[8:]))
+			broken[start] ^= 1
+
+			_, err := DecodeCollectionFace(broken, 1)
+			if err == nil {
+				t.Fatal("accepted unrelated corruption")
+			}
+		})
+	}
+
+	standaloneHead := testTableRecord(t, exported, 0, "head")
+	start := int(binary.BigEndian.Uint32(standaloneHead[8:]))
+	length := int(binary.BigEndian.Uint32(standaloneHead[12:]))
+	binary.BigEndian.PutUint32(standaloneHead[4:], Checksum(exported[start:start+length]))
+
+	_, err = Decode(exported)
+	if err == nil {
+		t.Fatal("accepted collection-only checksum in standalone font")
+	}
+}
+
+func testTableRecord(t *testing.T, data []byte, offset int, tag string) []byte {
+	t.Helper()
+
+	count := int(binary.BigEndian.Uint16(data[offset+4:]))
+
+	for index := range count {
+		record := data[offset+12+index*16 : offset+28+index*16]
+		if string(record[:4]) == tag {
+			return record
+		}
+	}
+
+	t.Fatalf("missing %s", tag)
+
+	return nil
 }
 
 func repairTestChecksum(t *testing.T, data []byte) {

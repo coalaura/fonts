@@ -15,8 +15,7 @@ import (
 )
 
 func TestBuiltCLI(t *testing.T) {
-	binary := filepath.Join(t.TempDir(), "fonts")
-	buildCLI(t, binary, "")
+	binary := buildCLI(t, "")
 
 	stdout, stderr := runCLI(t, binary, true, "--version")
 	if !strings.Contains(stdout, "dev") || stderr != "" {
@@ -320,7 +319,7 @@ func TestBuiltCLI(t *testing.T) {
 		runCLI(t, binary, false, "convert", "font.ttf")
 	})
 
-	buildCLI(t, binary, "v1.2.3")
+	binary = buildCLI(t, "v1.2.3")
 
 	stdout, stderr = runCLI(t, binary, true, "--version")
 	if !strings.Contains(stdout, "v1.2.3") || strings.Contains(stdout, "dev") || stderr != "" {
@@ -343,9 +342,16 @@ func TestAtomicNoReplace(t *testing.T) {
 	}
 }
 
-func buildCLI(t *testing.T, path, tag string) {
+func buildCLI(t *testing.T, tag string) string {
 	t.Helper()
 
+	name := "fonts"
+
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+
+	path := filepath.Join(t.TempDir(), name)
 	arguments := []string{"build", "-o", path}
 
 	if tag != "" {
@@ -358,6 +364,8 @@ func buildCLI(t *testing.T, path, tag string) {
 	if err != nil {
 		t.Fatalf("build: %v: %s", err, output)
 	}
+
+	return path
 }
 
 func runCLI(t *testing.T, binary string, success bool, arguments ...string) (string, string) {

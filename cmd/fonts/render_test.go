@@ -17,8 +17,7 @@ import (
 )
 
 func TestBuiltRenderCLI(t *testing.T) {
-	binary := filepath.Join(t.TempDir(), "fonts")
-	buildCLI(t, binary, "")
+	binary := buildCLI(t, "")
 
 	fixtures := []string{
 		"source-serif-4/SourceSerif4-Regular.ttf",

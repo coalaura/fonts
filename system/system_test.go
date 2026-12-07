@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -185,6 +186,156 @@ func TestCollectionMemberMetadataAndLoading(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	// Repeat discovery after corruption, keeping the healthy member's real index.
+	broken := source{Path: path, Index: 0, Family: "DiscoveryFixture", Style: "Regular", PostScriptName: "DiscoveryFixture-Regular"}
+	failingSources := [][]source{{{Path: path, Index: -1}}, {broken, {Path: path, Index: 1}}}
+
+	for _, sources := range failingSources {
+		faces, err = listSources(t.Context(), sources)
+		if err != nil || len(faces) != 2 {
+			t.Fatalf("failed sibling discarded collection: %v, %v", faces, err)
+		}
+
+		face, err = find(faces, Query{PostScriptName: "DiscoveryFixture-Bold"})
+		if err != nil || face.Index != 1 {
+			t.Fatalf("healthy sibling lost: %v, %v", face, err)
+		}
+
+		assertFaceExport(t, face)
+	}
+
+	failed, err := find(faces, Query{PostScriptName: broken.PostScriptName})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = failed.Load()
+	if err == nil || !strings.Contains(err.Error(), "face 0") || !strings.Contains(err.Error(), broken.PostScriptName) {
+		t.Fatalf("lost specific member failure: %v", err)
+	}
+}
+
+func TestNativeNameFallback(t *testing.T) {
+	item := fixtureSource(t, t.TempDir(), "Regular", 400)
+
+	value, err := (Face{Path: item.Path}).Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// A Macintosh Roman name table: the file reader retains these bytes but
+	// intentionally does not decode this platform's text encoding.
+	texts := []string{"NativeFamily", "NativeStyle", "NativeFamily-NativeStyle"}
+	ids := []uint16{1, 2, 6}
+
+	names := make([]byte, 6+12*len(texts))
+	binary.BigEndian.PutUint16(names[2:], uint16(len(texts)))
+	binary.BigEndian.PutUint16(names[4:], uint16(len(names)))
+
+	storage := len(names)
+
+	for index, text := range texts {
+		record := names[6+12*index:]
+		binary.BigEndian.PutUint16(record, 1)
+		binary.BigEndian.PutUint16(record[6:], ids[index])
+		binary.BigEndian.PutUint16(record[8:], uint16(len(text)))
+		binary.BigEndian.PutUint16(record[10:], uint16(len(names)-storage))
+
+		names = append(names, text...)
+	}
+
+	err = value.SetTable("name", names)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	data, err := fonts.Encode(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = os.WriteFile(item.Path, data, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	item.Family = texts[0]
+	item.Style = texts[1]
+	item.PostScriptName = texts[2]
+
+	faces, err := listSources(t.Context(), []source{item})
+	if err != nil || len(faces) != 1 {
+		t.Fatalf("native fallback: %v, %v", faces, err)
+	}
+
+	face, err := find(faces, Query{Family: item.Family, Style: item.Style, Weight: 400})
+	if err != nil || face.PostScriptName != item.PostScriptName {
+		t.Fatalf("native names lost: %v, %v", face, err)
+	}
+
+	assertFaceExport(t, face)
+
+	// An equally undecodable replacement must not compare equal just because
+	// the OS descriptor still supplies the same display names.
+	names[len(names)-1] ^= 1
+
+	err = value.SetTable("name", names)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	data, err = fonts.Encode(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = os.WriteFile(item.Path, data, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = face.Load()
+	if err == nil || !strings.Contains(err.Error(), "changed since discovery") {
+		t.Fatalf("native fallback hid source replacement: %v", err)
+	}
+}
+
+func TestUnresolvedNativeSources(t *testing.T) {
+	healthy := fixtureSource(t, t.TempDir(), "Regular", 400)
+	failure := errors.New("backing file resolver failed")
+
+	sources := []source{
+		{Family: "Unavailable", PostScriptName: "Unavailable-One", Index: -1, loadError: failure},
+		{Family: "Unavailable", PostScriptName: "Unavailable-Two", Index: -1, loadError: failure},
+		healthy,
+	}
+
+	faces, err := listSources(t.Context(), sources)
+	if err != nil || len(faces) != 3 {
+		t.Fatalf("unresolved native faces lost: %v, %v", faces, err)
+	}
+
+	names := []string{"Unavailable-One", "Unavailable-Two"}
+
+	for _, name := range names {
+		face, err := find(faces, Query{PostScriptName: name})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		_, err = face.Load()
+		if !errors.Is(err, failure) || !strings.Contains(err.Error(), name) {
+			t.Fatalf("resolver error lost: %v", err)
+		}
+	}
+
+	face, err := find(faces, Query{PostScriptName: "DiscoveryFixture-Regular"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	assertFaceExport(t, face)
 }
 
 func TestUnavailableSourceAndReplacement(t *testing.T) {
@@ -241,6 +392,32 @@ func TestNativeDiscovery(t *testing.T) {
 	faces, err := List(t.Context())
 	if err != nil || len(faces) == 0 {
 		t.Fatalf("native discovery: %d faces, %v", len(faces), err)
+	}
+
+	if runtime.GOOS == "darwin" {
+		face, err := Find(t.Context(), Query{PostScriptName: "HelveticaNeue-Light"})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		data, err := os.ReadFile(face.Path)
+		if err != nil || len(data) < 4 || string(data[:4]) != "ttcf" {
+			t.Fatalf("known installed face is not a readable TTC: %s, %v", face, err)
+		}
+
+		value, err := face.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		actual, err := metadataFace(value)
+		if err != nil || actual.PostScriptName != "HelveticaNeue-Light" || actual.Family != face.Family || actual.Style != face.Style || actual.Weight != face.Weight {
+			t.Fatalf("wrong installed TTC identity: %v, %v", actual, err)
+		}
+
+		assertFaceExport(t, face)
+
+		t.Logf("exported and reopened known installed TTC member: %s", face)
 	}
 
 	for index, face := range faces {
@@ -312,4 +489,33 @@ func fixtureSource(t *testing.T, directory, style string, weight uint16) source 
 	}
 
 	return source{Path: path}
+}
+
+func assertFaceExport(t *testing.T, face Face) {
+	t.Helper()
+
+	value, err := face.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	data, err := fonts.Encode(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	reopened, err := fonts.Decode(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	before, err := metadataFace(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	after, err := metadataFace(reopened)
+	if err != nil || before != after || value.GlyphCount() != reopened.GlyphCount() {
+		t.Fatalf("export identity changed: %v, %v, %v", before, after, err)
+	}
 }

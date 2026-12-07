@@ -15,8 +15,7 @@ import (
 )
 
 func TestBuiltCLIHeaderSearchFields(t *testing.T) {
-	executable := filepath.Join(t.TempDir(), "fonts")
-	buildCLI(t, executable, "")
+	executable := buildCLI(t, "")
 
 	names := []string{"validsfnt-001.otf", "validsfnt-002.ttf"}
 	fields := []string{"canonical", "searchRange", "entrySelector", "rangeShift"}
@@ -81,8 +80,7 @@ func TestBuiltCLIHeaderSearchFields(t *testing.T) {
 }
 
 func TestBuiltCLIWrapperVersions(t *testing.T) {
-	executable := filepath.Join(t.TempDir(), "fonts")
-	buildCLI(t, executable, "")
+	executable := buildCLI(t, "")
 
 	names := []string{"validsfnt-001.otf", "validsfnt-002.ttf"}
 	versions := [][2]uint16{{9, 27}, {0, 0}, {1, 0}}

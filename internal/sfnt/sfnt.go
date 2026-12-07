@@ -319,13 +319,19 @@ func decodeAt(data []byte, offset int, standalone bool) (*font.Font, error) {
 		}
 
 		tables[tag] = data[start : start+length]
+
+		storedChecksum := binary.BigEndian.Uint32(record[4:])
 		checksum := Checksum(tables[tag])
+
+		// Apple collections can include checkSumAdjustment in the head checksum.
+		// Accept only that exact alternate sum, and only for collection members.
+		collectionHeadChecksum := !standalone && tag == "head" && length >= 12 && checksum == storedChecksum
 
 		if tag == "head" && length >= 12 {
 			checksum -= binary.BigEndian.Uint32(tables[tag][8:])
 		}
 
-		if checksum != binary.BigEndian.Uint32(record[4:]) {
+		if checksum != storedChecksum && !collectionHeadChecksum {
 			return nil, fmt.Errorf("%w: SFNT %s checksum", font.ErrInvalid, tag)
 		}
 

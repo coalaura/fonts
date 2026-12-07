@@ -201,7 +201,7 @@ All three backends support `CGO_ENABLED=0` builds. Discovery uses the current us
 | --- | --- |
 | Linux | Fontconfig's `fc-list` on `PATH`; install the distribution's `fontconfig` package. Fontconfig configuration, including current-user font directories, is respected. |
 | macOS | Core Text through `/usr/bin/swift`; install Apple's Command Line Tools with `xcode-select --install` if unavailable. The Swift/Core Text bridge runs at discovery time. |
-| Windows | The system `dwrite.dll` (DirectWrite, Windows 7 or later). Modern Windows uses `IDWriteFactory3` to include current-user installed fonts and exclude downloadable fonts; older systems use the base system collection. No helper executable is required. |
+| Windows | Windows 10 or Windows Server 2016 or later is required by the Go toolchain. Discovery uses the system `dwrite.dll` (DirectWrite), with `IDWriteFactory3` to include current-user installed fonts and exclude downloadable fonts when available. No helper executable is required. |
 
 Run the opt-in native smoke test with `FONTS_NATIVE_TEST=1 go test -v -run '^TestNativeDiscovery$' ./system` (set the environment variable separately in PowerShell). CI runs native discovery on Linux, macOS and Windows. Lookup, collection export and variable-export fixture tests do not depend on the runner's installed fonts.
 

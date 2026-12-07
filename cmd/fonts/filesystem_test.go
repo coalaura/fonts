@@ -53,8 +53,7 @@ func TestFilesystemPublication(t *testing.T) {
 
 	t.Logf("volume %s: case-insensitive=%v", volume, insensitive)
 
-	binary := filepath.Join(t.TempDir(), "fonts.exe")
-	buildCLI(t, binary, "")
+	binary := buildCLI(t, "")
 
 	source := readCLIFile(t, filepath.Join("..", "..", "testdata", "source-serif-4", "SourceSerif4-Regular.ttf"))
 

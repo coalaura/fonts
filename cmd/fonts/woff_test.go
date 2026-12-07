@@ -16,8 +16,7 @@ import (
 )
 
 func TestBuiltCLIWOFF(t *testing.T) {
-	binary := filepath.Join(t.TempDir(), "fonts")
-	buildCLI(t, binary, "")
+	binary := buildCLI(t, "")
 
 	source := filepath.Join("..", "..", "testdata", "source-serif-4", "SourceSerif4Variable-Roman.otf")
 	value := decodeCLIFile(t, source)

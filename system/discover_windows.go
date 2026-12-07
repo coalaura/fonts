@@ -33,7 +33,7 @@ func discover(ctx context.Context) ([]source, error) {
 
 	err := createFactory.Find()
 	if err != nil {
-		return nil, fmt.Errorf("%w: load dwrite.dll: %v; DirectWrite requires Windows 7 or later", ErrUnavailable, err)
+		return nil, fmt.Errorf("%w: load dwrite.dll: %v; Windows 10 or Windows Server 2016 or later is required", ErrUnavailable, err)
 	}
 
 	var factory *comObject
@@ -143,7 +143,7 @@ func familySources(ctx context.Context, family *comObject) ([]source, error) {
 		nativeFont.release()
 
 		if err != nil {
-			return nil, fmt.Errorf("%w: DirectWrite local font source: %v", ErrUnavailable, err)
+			entries = []source{{Family: familyName, Index: -1, loadError: err}}
 		}
 
 		sources = append(sources, entries...)
@@ -159,22 +159,38 @@ func fontSources(nativeFont *comObject, familyName string) ([]source, error) {
 	}
 
 	style, postscript, err := nativeFontNames(nativeFont)
+	weight, _, _ := syscall.SyscallN(nativeFont.vtable[4], uintptr(unsafe.Pointer(nativeFont)))
+	item := source{Index: -1, Family: familyName, Style: style, Weight: uint16(weight), PostScriptName: postscript}
+
 	if err != nil {
-		return nil, err
+		item.loadError = fmt.Errorf("DirectWrite font names: %w", err)
+
+		return []source{item}, nil
 	}
 
-	weight, _, _ := syscall.SyscallN(nativeFont.vtable[4], uintptr(unsafe.Pointer(nativeFont)))
+	sources, err := resolveFontSources(nativeFont, &item)
+	if err != nil {
+		item.loadError = fmt.Errorf("DirectWrite local font source: %w", err)
+		sources = append(sources, item)
+	}
 
+	return sources, nil
+}
+
+func resolveFontSources(nativeFont *comObject, item *source) ([]source, error) {
 	var face *comObject
 
 	result, _, _ := syscall.SyscallN(nativeFont.vtable[13], uintptr(unsafe.Pointer(nativeFont)), uintptr(unsafe.Pointer(&face)))
 
-	err = hresult(result)
+	err := hresult(result)
 	if err != nil {
 		return nil, err
 	}
 
 	defer face.release()
+
+	index, _, _ := syscall.SyscallN(face.vtable[5], uintptr(unsafe.Pointer(face)))
+	item.Index = int(index)
 
 	var count uint32
 
@@ -198,23 +214,23 @@ func fontSources(nativeFont *comObject, familyName string) ([]source, error) {
 		return nil, err
 	}
 
-	index, _, _ := syscall.SyscallN(face.vtable[5], uintptr(unsafe.Pointer(face)))
 	sources := make([]source, 0, count)
 
 	for _, file := range files {
 		path, pathError := fontFilePath(file)
 		file.release()
 
-		if pathError != nil {
-			err = pathError
+		entry := *item
+		entry.Path = path
 
-			continue
+		if pathError != nil {
+			entry.loadError = fmt.Errorf("DirectWrite local font source: %w", pathError)
 		}
 
-		sources = append(sources, source{Path: path, Index: int(index), Family: familyName, Style: style, Weight: uint16(weight), PostScriptName: postscript})
+		sources = append(sources, entry)
 	}
 
-	return sources, err
+	return sources, nil
 }
 
 func fontFilePath(file *comObject) (string, error) {
@@ -303,7 +319,8 @@ func nativeFontNames(nativeFont *comObject) (string, string, error) {
 
 	var exists int32
 
-	result, _, _ = syscall.SyscallN(nativeFont.vtable[9], uintptr(unsafe.Pointer(nativeFont)), 16, uintptr(unsafe.Pointer(&names)), uintptr(unsafe.Pointer(&exists)))
+	// DWRITE_INFORMATIONAL_STRING_POSTSCRIPT_NAME (17), not FULL_NAME (16).
+	result, _, _ = syscall.SyscallN(nativeFont.vtable[9], uintptr(unsafe.Pointer(nativeFont)), 17, uintptr(unsafe.Pointer(&names)), uintptr(unsafe.Pointer(&exists)))
 
 	err = hresult(result)
 	if err != nil || exists == 0 {

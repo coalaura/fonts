@@ -22,6 +22,10 @@ type Face struct {
 	Path           string
 	Index          int
 	loadError      error
+	nameDigest     [32]byte
+	nativeFamily   string
+	nativeStyle    string
+	nativePSName   string
 }
 
 // Query selects an exact PostScript name or family. Name tries PostScript first,
@@ -49,6 +53,7 @@ type source struct {
 	Style          string
 	Weight         uint16
 	PostScriptName string
+	loadError      error
 }
 
 var (
@@ -184,11 +189,13 @@ func listSources(ctx context.Context, sources []source) ([]Face, error) {
 		}
 
 		key := sourceKey{path: item.Path, index: item.Index}
-		if seen[key] {
+		if item.Path != "" && seen[key] {
 			continue
 		}
 
-		seen[key] = true
+		if item.Path != "" {
+			seen[key] = true
+		}
 
 		entries, err := readSource(item)
 		if err != nil {

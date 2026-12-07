@@ -1,6 +1,7 @@
 package system
 
 import (
+	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
 	"io"
@@ -17,6 +18,10 @@ type sourceKey struct {
 }
 
 func readSource(item source) ([]Face, error) {
+	if item.loadError != nil {
+		return nil, item.loadError
+	}
+
 	file, err := os.Open(item.Path)
 	if err != nil {
 		return nil, err
@@ -51,7 +56,12 @@ func readSource(item source) ([]Face, error) {
 	for index := first; index < end; index++ {
 		face, err := readFaceMetadata(file, stat.Size(), offsets[index])
 		if err != nil {
-			return nil, fmt.Errorf("face %d: %w", index, err)
+			face.loadError = fmt.Errorf("face %d: %w", index, err)
+		}
+
+		// A descriptor with no member index cannot name every collection sibling.
+		if item.Index == index || len(offsets) == 1 {
+			fillNativeNames(&face, item)
 		}
 
 		face.Path = item.Path
@@ -100,7 +110,11 @@ func loadFace(face Face) (*fonts.Font, error) {
 		return nil, err
 	}
 
-	if face.PostScriptName != "" && actual.PostScriptName != face.PostScriptName || face.Family != "" && actual.Family != face.Family || face.Style != "" && actual.Style != face.Style || face.Weight != 0 && actual.Weight != face.Weight {
+	namesChanged := face.nameDigest != [32]byte{} && actual.nameDigest != face.nameDigest
+
+	fillNativeNames(&actual, source{Family: face.nativeFamily, Style: face.nativeStyle, PostScriptName: face.nativePSName})
+
+	if namesChanged || face.PostScriptName != "" && actual.PostScriptName != face.PostScriptName || face.Family != "" && actual.Family != face.Family || face.Style != "" && actual.Style != face.Style || face.Weight != 0 && actual.Weight != face.Weight {
 		return nil, fmt.Errorf("source face changed since discovery (now %s)", actual.String())
 	}
 
@@ -152,6 +166,15 @@ func readFaceMetadata(reader io.ReaderAt, size, offset int64) (Face, error) {
 	err := readAt(reader, size, header[:], offset)
 	if err != nil {
 		return Face{}, err
+	}
+
+	if offset == 0 && (string(header[:4]) == "wOFF" || string(header[:4]) == "wOF2") {
+		metadata, err := fonts.ReadMetadata(reader, size)
+		if err != nil {
+			return Face{}, err
+		}
+
+		return faceFromMetadata(&metadata.Info, &metadata.Names), nil
 	}
 
 	flavor := fonts.Flavor(binary.BigEndian.Uint32(header[:]))
@@ -222,9 +245,26 @@ func metadataFace(value *fonts.Font) (Face, error) {
 		return Face{}, err
 	}
 
+	return faceFromMetadata(info, names), nil
+}
+
+func faceFromMetadata(info *fonts.Info, names *fonts.Names) Face {
 	face := Face{Family: info.Family, Style: info.Subfamily, Weight: info.Weight}
+	digest := sha256.New()
+
+	var header [12]byte
 
 	for _, record := range names.Records {
+		// Include undecodable records so native-name fallback cannot hide replacement.
+		binary.BigEndian.PutUint16(header[:], record.PlatformID)
+		binary.BigEndian.PutUint16(header[2:], record.EncodingID)
+		binary.BigEndian.PutUint16(header[4:], record.LanguageID)
+		binary.BigEndian.PutUint16(header[6:], record.NameID)
+		binary.BigEndian.PutUint32(header[8:], uint32(len(record.Value)))
+		digest.Write(header[:])
+
+		digest.Write(record.Value)
+
 		if record.NameID != 6 {
 			continue
 		}
@@ -239,7 +279,30 @@ func metadataFace(value *fonts.Font) (Face, error) {
 		}
 	}
 
-	return face, nil
+	digest.Sum(face.nameDigest[:0])
+
+	return face
+}
+
+func fillNativeNames(face *Face, item source) {
+	if face.Family == "" {
+		face.Family = item.Family
+		face.nativeFamily = item.Family
+	}
+
+	if face.Style == "" {
+		face.Style = item.Style
+		face.nativeStyle = item.Style
+	}
+
+	if face.PostScriptName == "" {
+		face.PostScriptName = item.PostScriptName
+		face.nativePSName = item.PostScriptName
+	}
+
+	if face.Weight == 0 {
+		face.Weight = item.Weight
+	}
 }
 
 func readAt(reader io.ReaderAt, size int64, data []byte, offset int64) error {
