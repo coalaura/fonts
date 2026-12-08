@@ -19,9 +19,23 @@ type sourceKey struct {
 	index int
 }
 
-func readSource(item source) ([]Face, error) {
+type collectionMetadata struct {
+	faces []Face
+	err   error
+}
+
+type sourceScanner struct {
+	collections            map[string]collectionMetadata
+	readCollectionMetadata func(io.ReaderAt, int64) ([]map[font.Tag][]byte, error)
+}
+
+func (scanner *sourceScanner) readSource(item source) ([]Face, error) {
 	if item.loadError != nil {
 		return nil, item.loadError
+	}
+
+	if metadata, ok := scanner.collections[item.Path]; ok {
+		return selectWOFF2Faces(metadata, item)
 	}
 
 	file, err := os.Open(item.Path)
@@ -44,7 +58,25 @@ func readSource(item source) ([]Face, error) {
 	}
 
 	if string(signature[:]) == "wOF2ttcf" {
-		return readWOFF2Source(file, stat.Size(), item)
+		readMetadata := scanner.readCollectionMetadata
+		if readMetadata == nil {
+			readMetadata = woff2dir.ReadCollectionMetadata
+		}
+
+		members, err := readMetadata(file, stat.Size())
+		metadata := collectionMetadata{err: err}
+
+		if err == nil {
+			metadata.faces = collectionFaces(members)
+		}
+
+		if scanner.collections == nil {
+			scanner.collections = make(map[string]collectionMetadata)
+		}
+
+		scanner.collections[item.Path] = metadata
+
+		return selectWOFF2Faces(metadata, item)
 	}
 
 	offsets, err := faceOffsets(file, stat.Size())
@@ -84,6 +116,12 @@ func readSource(item source) ([]Face, error) {
 	}
 
 	return faces, nil
+}
+
+func readSource(item source) ([]Face, error) {
+	var scanner sourceScanner
+
+	return scanner.readSource(item)
 }
 
 func loadFace(face Face) (*fonts.Font, error) {
@@ -137,13 +175,12 @@ func loadFace(face Face) (*fonts.Font, error) {
 	return value, nil
 }
 
-func readWOFF2Source(reader io.ReaderAt, size int64, item source) ([]Face, error) {
-	members, err := woff2dir.ReadCollectionMetadata(reader, size)
-	if err != nil {
-		return nil, err
+func selectWOFF2Faces(metadata collectionMetadata, item source) ([]Face, error) {
+	if metadata.err != nil {
+		return nil, metadata.err
 	}
 
-	if item.Index < -1 || item.Index >= len(members) {
+	if item.Index < -1 || item.Index >= len(metadata.faces) {
 		return nil, fmt.Errorf("%w: collection index %d", fonts.ErrInvalid, item.Index)
 	}
 
@@ -152,22 +189,16 @@ func readWOFF2Source(reader io.ReaderAt, size int64, item source) ([]Face, error
 
 	if item.Index == -1 {
 		first = 0
-		end = len(members)
+		end = len(metadata.faces)
 	}
 
 	faces := make([]Face, 0, end-first)
 
 	for index := first; index < end; index++ {
-		var face Face
+		// Keep native fallbacks out of the scan's shared embedded metadata.
+		face := metadata.faces[index]
 
-		metadata, err := font.ParseMetadata(members[index])
-		if err != nil {
-			face.loadError = fmt.Errorf("face %d: %w", index, err)
-		} else {
-			face = faceFromMetadata(&metadata.Info, &metadata.Names)
-		}
-
-		if item.Index == index || len(members) == 1 {
+		if item.Index == index || len(metadata.faces) == 1 {
 			fillNativeNames(&face, item)
 		}
 
@@ -178,6 +209,21 @@ func readWOFF2Source(reader io.ReaderAt, size int64, item source) ([]Face, error
 	}
 
 	return faces, nil
+}
+
+func collectionFaces(members []map[font.Tag][]byte) []Face {
+	faces := make([]Face, len(members))
+
+	for index, tables := range members {
+		metadata, err := font.ParseMetadata(tables)
+		if err != nil {
+			faces[index].loadError = fmt.Errorf("face %d: %w", index, err)
+		} else {
+			faces[index] = faceFromMetadata(&metadata.Info, &metadata.Names)
+		}
+	}
+
+	return faces
 }
 
 func faceOffsets(reader io.ReaderAt, size int64) ([]int64, error) {

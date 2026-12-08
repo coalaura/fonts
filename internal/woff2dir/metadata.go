@@ -84,7 +84,7 @@ func ReadCollectionMetadata(reader io.ReaderAt, size int64) ([]map[font.Tag][]by
 		}
 	}
 
-	stream := brotli.NewReader(io.LimitReader(input, compressedSize))
+	stream := brotli.NewReader(NewInput(input, compressedSize))
 
 	// Reuse bounded storage for skipped tables; outlines never become table data.
 	var scratch [32 * 1024]byte

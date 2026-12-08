@@ -181,6 +181,12 @@ func find(faces []Face, query Query) (Face, error) {
 }
 
 func listSources(ctx context.Context, sources []source) ([]Face, error) {
+	var scanner sourceScanner
+
+	return listScannedSources(ctx, sources, &scanner)
+}
+
+func listScannedSources(ctx context.Context, sources []source, scanner *sourceScanner) ([]Face, error) {
 	faces := make([]Face, 0, len(sources))
 	seen := make(map[sourceKey]bool, len(sources))
 
@@ -199,7 +205,7 @@ func listSources(ctx context.Context, sources []source) ([]Face, error) {
 			seen[key] = true
 		}
 
-		entries, err := readSource(item)
+		entries, err := scanner.readSource(item)
 		if err != nil {
 			face := Face{Family: item.Family, Style: item.Style, Weight: item.Weight, PostScriptName: item.PostScriptName, Path: item.Path, Index: item.Index, loadError: err}
 			faces = append(faces, face)

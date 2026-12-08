@@ -11,28 +11,6 @@ import (
 	"github.com/coalaura/fonts/internal/woff2dir"
 )
 
-type metadataWOFF2Input struct {
-	reader io.LimitedReader
-	err    error
-}
-
-func (input *metadataWOFF2Input) Read(data []byte) (int, error) {
-	if input.err != nil {
-		return 0, input.err
-	}
-
-	count, err := input.reader.Read(data)
-	if count > 0 {
-		// Brotli can lose errors returned with bytes. Defer the error until it
-		// needs more input, allowing completed metadata to return successfully.
-		input.err = err
-
-		return count, nil
-	}
-
-	return count, err
-}
-
 func readWOFF2Metadata(reader io.ReaderAt, size int64) (*Metadata, error) {
 	var header [48]byte
 
@@ -95,7 +73,7 @@ func readWOFF2Metadata(reader io.ReaderAt, size int64) (*Metadata, error) {
 	}
 
 	tables := make(map[Tag][]byte, 4)
-	compressed := &metadataWOFF2Input{reader: io.LimitedReader{R: input, N: compressedSize}}
+	compressed := woff2dir.NewInput(input, compressedSize)
 	stream := brotli.NewReader(compressed)
 
 	// Reuse a bounded scratch buffer; skipped outlines never become table data.

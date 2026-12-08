@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/coalaura/fonts"
+	"github.com/coalaura/fonts/internal/woff2dir"
 	"github.com/coalaura/fonts/woff"
 	"github.com/coalaura/fonts/woff2"
 )
@@ -215,6 +216,72 @@ func TestMetadataWOFF2PartialReadError(t *testing.T) {
 			if early {
 				if err != nil || !reflect.DeepEqual(actual, expected) {
 					t.Fatalf("completed metadata: metadata=%+v, error=%v", actual, err)
+				}
+			} else if !errors.Is(err, fs.ErrPermission) {
+				t.Fatalf("partial-read permission error: %v", err)
+			}
+		})
+	}
+}
+
+func TestMetadataWOFF2CollectionPartialReadError(t *testing.T) {
+	orders := []bool{false, true}
+
+	for _, early := range orders {
+		name := "late"
+
+		if early {
+			name = "early"
+		}
+
+		t.Run(name, func(t *testing.T) {
+			data := orderedMetadataWOFF2(t, early)
+			offset := metadataWOFF2StreamOffset(data)
+
+			count := binary.BigEndian.Uint16(data[12:])
+			if count >= 253 {
+				t.Fatal("fixture needs single-byte 255UInt16 indices")
+			}
+
+			collection := make([]byte, 0, len(data)+5+2*(5+int(count)))
+			collection = append(collection, data[:offset]...)
+			collection = binary.BigEndian.AppendUint32(collection, 0x10000)
+			collection = append(collection, 2)
+
+			for range 2 {
+				collection = append(collection, byte(count))
+				collection = append(collection, data[4:8]...)
+
+				for index := range count {
+					collection = append(collection, byte(index))
+				}
+			}
+
+			collection = append(collection, data[offset:]...)
+			copy(collection[4:8], "ttcf")
+			binary.BigEndian.PutUint32(collection[8:], uint32(len(collection)))
+
+			expected, err := woff2dir.ReadCollectionMetadata(bytes.NewReader(collection), int64(len(collection)))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			failAt := int64(len(collection) / 2)
+
+			if early {
+				failAt = 32 * 1024
+			}
+
+			reader := &metadataPartialErrorReader{data: collection, failAt: failAt}
+			actual, err := woff2dir.ReadCollectionMetadata(reader, int64(len(collection)))
+
+			if reader.partial == 0 {
+				t.Fatal("reader did not return bytes with the permission error")
+			}
+
+			if early {
+				if err != nil || !reflect.DeepEqual(actual, expected) {
+					t.Fatalf("completed collection metadata: %v", err)
 				}
 			} else if !errors.Is(err, fs.ErrPermission) {
 				t.Fatalf("partial-read permission error: %v", err)
