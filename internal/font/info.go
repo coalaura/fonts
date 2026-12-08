@@ -30,6 +30,10 @@ func (font *Font) Info() (*Info, error) {
 		return nil, err
 	}
 
+	return font.info(names)
+}
+
+func (font *Font) info(names *Names) (*Info, error) {
 	os2 := font.tables["OS/2"]
 	head := font.tables["head"]
 

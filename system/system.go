@@ -12,7 +12,7 @@ import (
 )
 
 // Face identifies a complete installed face, never a synthesized style or a
-// variable-font instance. Index is the zero-based TTC/OTC member index.
+// variable-font instance. Index is the zero-based TTC/OTC or WOFF2 member index.
 // Path and Index remain the source identity when Load is called.
 type Face struct {
 	Family         string
@@ -26,6 +26,8 @@ type Face struct {
 	nativeFamily   string
 	nativeStyle    string
 	nativePSName   string
+	nativeWeight   uint16
+	embeddedWeight uint16
 }
 
 // Query selects an exact PostScript name or family. Name tries PostScript first,

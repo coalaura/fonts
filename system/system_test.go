@@ -6,12 +6,14 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/coalaura/fonts"
+	"github.com/coalaura/fonts/woff2"
 )
 
 type lookupCase struct {
@@ -216,6 +218,78 @@ func TestCollectionMemberMetadataAndLoading(t *testing.T) {
 	}
 }
 
+func TestWOFF2CollectionSources(t *testing.T) {
+	directory := t.TempDir()
+
+	items := []source{fixtureSource(t, directory, "Regular", 400), fixtureSource(t, directory, "Bold", 700)}
+	members := make([]*fonts.Font, 0, len(items))
+
+	for _, item := range items {
+		value, err := (Face{Path: item.Path}).Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		members = append(members, value)
+	}
+
+	data, err := woff2.EncodeCollection(&fonts.Collection{Fonts: members})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	path := filepath.Join(directory, "collection.woff2")
+
+	err = os.WriteFile(path, data, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	indices := []int{-1, 0, 1}
+	names := []string{"DiscoveryFixture-Regular", "DiscoveryFixture-Bold"}
+	weights := []uint16{400, 700}
+
+	for _, index := range indices {
+		faces, err := readSource(source{Path: path, Index: index})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		count := 1
+
+		if index == -1 {
+			count = 2
+		}
+
+		if len(faces) != count {
+			t.Fatalf("index %d: got %d members, want %d", index, len(faces), count)
+		}
+
+		for position, face := range faces {
+			expected := index
+
+			if index == -1 {
+				expected = position
+			}
+
+			if face.Index != expected || face.PostScriptName != names[expected] || face.Weight != weights[expected] {
+				t.Fatalf("wrong WOFF2 member: %+v", face)
+			}
+
+			assertFaceExport(t, face)
+		}
+	}
+
+	invalidIndices := []int{-2, 2, int(^uint(0) >> 1)}
+
+	for _, index := range invalidIndices {
+		_, err = readSource(source{Path: path, Index: index})
+		if !errors.Is(err, fonts.ErrInvalid) {
+			t.Fatalf("invalid WOFF2 index %d: %v", index, err)
+		}
+	}
+}
+
 func TestNativeNameFallback(t *testing.T) {
 	item := fixtureSource(t, t.TempDir(), "Regular", 400)
 
@@ -298,6 +372,68 @@ func TestNativeNameFallback(t *testing.T) {
 	_, err = face.Load()
 	if err == nil || !strings.Contains(err.Error(), "changed since discovery") {
 		t.Fatalf("native fallback hid source replacement: %v", err)
+	}
+}
+
+func TestNativeWeightFallback(t *testing.T) {
+	item := fixtureSource(t, t.TempDir(), "Regular", 400)
+	item.Weight = 400
+
+	value, err := (Face{Path: item.Path}).Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	os2, _ := value.Table("OS/2")
+	binary.BigEndian.PutUint16(os2[4:], 0)
+
+	err = value.SetTable("OS/2", os2)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	data, err := fonts.Encode(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = os.WriteFile(item.Path, data, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	faces, err := listSources(t.Context(), []source{item})
+	if err != nil || len(faces) != 1 || faces[0].Weight != 400 {
+		t.Fatalf("native weight fallback: %v, %v", faces, err)
+	}
+
+	assertFaceExport(t, faces[0])
+
+	// Even replacing zero with the native fallback value changes the source.
+	weights := []uint16{400, 700}
+
+	for _, weight := range weights {
+		binary.BigEndian.PutUint16(os2[4:], weight)
+
+		err = value.SetTable("OS/2", os2)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		data, err = fonts.Encode(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		err = os.WriteFile(item.Path, data, 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		_, err = faces[0].Load()
+		if err == nil || !strings.Contains(err.Error(), "changed since discovery") {
+			t.Fatalf("native fallback hid changed weight %d: %v", weight, err)
+		}
 	}
 }
 
@@ -400,6 +536,10 @@ func TestNativeDiscovery(t *testing.T) {
 			t.Fatal(err)
 		}
 
+		if face.Family != "Helvetica Neue" || face.PostScriptName != "HelveticaNeue-Light" || face.Style != "Light" || face.Weight != 300 {
+			t.Fatalf("wrong Core Text identity: %+v", face)
+		}
+
 		data, err := os.ReadFile(face.Path)
 		if err != nil || len(data) < 4 || string(data[:4]) != "ttcf" {
 			t.Fatalf("known installed face is not a readable TTC: %s, %v", face, err)
@@ -411,7 +551,7 @@ func TestNativeDiscovery(t *testing.T) {
 		}
 
 		actual, err := metadataFace(value)
-		if err != nil || actual.PostScriptName != "HelveticaNeue-Light" || actual.Family != face.Family || actual.Style != face.Style || actual.Weight != face.Weight {
+		if err != nil || actual.PostScriptName != "HelveticaNeue-Light" || actual.Style != "Light" || actual.Weight != 300 {
 			t.Fatalf("wrong installed TTC identity: %v, %v", actual, err)
 		}
 
@@ -517,5 +657,47 @@ func assertFaceExport(t *testing.T, face Face) {
 	after, err := metadataFace(reopened)
 	if err != nil || before != after || value.GlyphCount() != reopened.GlyphCount() {
 		t.Fatalf("export identity changed: %v, %v, %v", before, after, err)
+	}
+
+	beforeInfo, err := value.Info()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	afterInfo, err := reopened.Info()
+	if err != nil || !reflect.DeepEqual(beforeInfo, afterInfo) {
+		t.Fatalf("embedded export metadata changed: %v, %v, %v", beforeInfo, afterInfo, err)
+	}
+
+	beforeNames, err := value.Names()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	afterNames, err := reopened.Names()
+	if err != nil || !reflect.DeepEqual(beforeNames, afterNames) {
+		t.Fatalf("embedded export names changed: %v", err)
+	}
+
+	beforeMap, err := value.CharacterMap()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	afterMap, err := reopened.CharacterMap()
+	if err != nil || !reflect.DeepEqual(beforeMap, afterMap) {
+		t.Fatalf("export character mapping changed: %v", err)
+	}
+
+	for glyphID := range value.GlyphCount() {
+		beforeGlyph, err := value.Outline(uint16(glyphID), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		afterGlyph, err := reopened.Outline(uint16(glyphID), nil)
+		if err != nil || !reflect.DeepEqual(beforeGlyph, afterGlyph) {
+			t.Fatalf("export glyph %d changed: %v", glyphID, err)
+		}
 	}
 }

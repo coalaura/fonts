@@ -37,6 +37,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install --no-install-recommends -y fontconfig fonts-dejavu-core
       - name: Test native discovery and fixture-backed exports
         run: go test -count=1 -v ./system ./cmd/fonts
+      - name: Vet native discovery and exports
+        run: go vet ./system ./cmd/fonts
   test:
     name: Test (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}

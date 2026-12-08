@@ -11,17 +11,17 @@ type Metadata struct {
 func ParseMetadata(tables map[Tag][]byte) (*Metadata, error) {
 	value := Font{tables: tables}
 
-	info, err := value.Info()
+	names, err := value.Names()
+	if err != nil {
+		return nil, err
+	}
+
+	info, err := value.info(names)
 	if err != nil {
 		return nil, err
 	}
 
 	variations, err := value.Variations()
-	if err != nil {
-		return nil, err
-	}
-
-	names, err := value.Names()
 	if err != nil {
 		return nil, err
 	}

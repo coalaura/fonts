@@ -183,6 +183,21 @@ func DecodeCollection(data []byte) (*font.Collection, error) {
 	return result, nil
 }
 
+// DecodeCollectionFace decodes only the selected zero-based WOFF2 member.
+// Other members' outlines are not reconstructed or validated.
+func DecodeCollectionFace(data []byte, index int) (*font.Font, error) {
+	parsed, err := parse(data)
+	if err != nil {
+		return nil, err
+	}
+
+	if !parsed.collection || index < 0 || index >= len(parsed.faces) {
+		return nil, fmt.Errorf("%w: WOFF2 collection index %d", font.ErrInvalid, index)
+	}
+
+	return parsed.font(index)
+}
+
 func Encode(value *font.Font) ([]byte, error) {
 	return EncodeWithQuality(value, 9)
 }

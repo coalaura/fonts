@@ -3,10 +3,13 @@ package main
 import (
 	"os/exec"
 	"path/filepath"
+	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/coalaura/fonts"
+	"github.com/coalaura/fonts/system"
 	"github.com/coalaura/fonts/woff"
 	"github.com/coalaura/fonts/woff2"
 )
@@ -27,6 +30,35 @@ func TestBuiltSystemCLI(t *testing.T) {
 	}
 
 	writeCLIFile(t, filepath.Join(directory, "collection.ttc"), data)
+
+	collectionMembers := []*fonts.Font{
+		exportFixture(t, "WOFF2First", 'C', 300, fonts.TrueType),
+		exportFixture(t, "WOFF2Second", 'D', 800, fonts.TrueType),
+	}
+
+	weights := []uint16{300, 800}
+
+	for index, member := range collectionMembers {
+		info, err := member.Info()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		info.Weight = weights[index]
+
+		err = member.SetInfo(*info)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	data, err = woff2.EncodeCollection(&fonts.Collection{Fonts: collectionMembers})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	collectionPath := filepath.Join(directory, "collection.woff2")
+	writeCLIFile(t, collectionPath, data)
 
 	encoders := map[string]func(*fonts.Font) ([]byte, error){"woff": woff.Encode, "woff2": woff2.Encode}
 
@@ -70,6 +102,53 @@ func TestBuiltSystemCLI(t *testing.T) {
 
 	output := t.TempDir()
 
+	faces, err := system.List(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for index, member := range collectionMembers {
+		info, err := member.Info()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		name := info.Family + "-Regular"
+		found := false
+
+		for _, face := range faces {
+			if face.Path == collectionPath && face.Index == index && face.PostScriptName == name && face.Weight == weights[index] {
+				found = true
+			}
+		}
+
+		if !found {
+			t.Fatalf("WOFF2 member %d missing from List: %v", index, faces)
+		}
+
+		face, err := system.Find(t.Context(), system.Query{Name: name})
+		if err != nil || face.Index != index || face.Weight != weights[index] || face.Path != collectionPath {
+			t.Fatalf("WOFF2 Find %s: %v, %v", name, face, err)
+		}
+
+		loaded, err := face.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		assertWOFF2Member(t, loaded, member, name, weights[index])
+
+		stdout, stderr := runCLI(t, binary, true, "list", "--family", info.Family)
+		if !strings.Contains(stdout, name) || !strings.Contains(stdout, "collection.woff2#"+strconv.Itoa(index)) || !strings.Contains(stdout, strconv.Itoa(int(weights[index]))) || stderr != "" {
+			t.Fatalf("WOFF2 collection listing: %q, %q", stdout, stderr)
+		}
+
+		runCLI(t, binary, true, "export", "--to", "ttf", "--out-dir", output, name)
+
+		reopened := decodeCLIFile(t, filepath.Join(output, name+".ttf"))
+		assertWOFF2Member(t, reopened, member, name, weights[index])
+	}
+
 	runCLI(t, binary, true, "export", "--to", "ttf", "--out-dir", output, "SecondFixture-Regular")
 
 	value := decodeCLIFile(t, filepath.Join(output, "SecondFixture-Regular.ttf"))
@@ -105,5 +184,56 @@ func TestBuiltSystemCLI(t *testing.T) {
 	_, stderr = runCLI(t, binary, false, "export", "--to", "ttf", "MissingFixture")
 	if !strings.Contains(stderr, "installed font not found") {
 		t.Fatalf("missing font: %q", stderr)
+	}
+}
+
+func assertWOFF2Member(t *testing.T, actual, expected *fonts.Font, postScriptName string, weight uint16) {
+	t.Helper()
+
+	info, err := actual.Info()
+	if err != nil || info.Weight != weight {
+		t.Fatalf("WOFF2 member weight: %v, %v", info, err)
+	}
+
+	names, err := actual.Names()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	found := false
+
+	for _, record := range names.Records {
+		if record.NameID == 6 {
+			text, err := record.Text()
+			if err == nil && text == postScriptName {
+				found = true
+			}
+		}
+	}
+
+	if !found {
+		t.Fatalf("missing embedded PostScript name %s", postScriptName)
+	}
+
+	mapping, err := actual.CharacterMap()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	expectedMapping, err := expected.CharacterMap()
+	if err != nil || !reflect.DeepEqual(mapping, expectedMapping) || actual.GlyphCount() != expected.GlyphCount() {
+		t.Fatalf("WOFF2 member glyph mapping: %v, want %v: %v", mapping, expectedMapping, err)
+	}
+
+	for glyphID := range actual.GlyphCount() {
+		glyph, err := actual.TrueTypeGlyph(uint16(glyphID))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		expectedGlyph, err := expected.TrueTypeGlyph(uint16(glyphID))
+		if err != nil || !reflect.DeepEqual(glyph, expectedGlyph) {
+			t.Fatalf("WOFF2 member glyph %d: %v, want %v: %v", glyphID, glyph, expectedGlyph, err)
+		}
 	}
 }

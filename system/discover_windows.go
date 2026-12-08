@@ -214,7 +214,11 @@ func resolveFontSources(nativeFont *comObject, item *source) ([]source, error) {
 		return nil, err
 	}
 
-	sources := make([]source, 0, count)
+	return resolveFontFiles(files, item), nil
+}
+
+func resolveFontFiles(files []*comObject, item *source) []source {
+	sources := make([]source, 0, len(files))
 
 	for _, file := range files {
 		path, pathError := fontFilePath(file)
@@ -230,7 +234,7 @@ func resolveFontSources(nativeFont *comObject, item *source) ([]source, error) {
 		sources = append(sources, entry)
 	}
 
-	return sources, nil
+	return sources
 }
 
 func fontFilePath(file *comObject) (string, error) {

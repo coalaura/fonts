@@ -10,6 +10,8 @@ import (
 	"github.com/coalaura/fonts"
 	"github.com/coalaura/fonts/internal/font"
 	"github.com/coalaura/fonts/internal/sfnt"
+	"github.com/coalaura/fonts/internal/woff2dir"
+	"github.com/coalaura/fonts/woff2"
 )
 
 type sourceKey struct {
@@ -34,9 +36,24 @@ func readSource(item source) ([]Face, error) {
 		return nil, err
 	}
 
+	var signature [8]byte
+
+	err = readAt(file, stat.Size(), signature[:], 0)
+	if err != nil {
+		return nil, err
+	}
+
+	if string(signature[:]) == "wOF2ttcf" {
+		return readWOFF2Source(file, stat.Size(), item)
+	}
+
 	offsets, err := faceOffsets(file, stat.Size())
 	if err != nil {
 		return nil, err
+	}
+
+	if item.Index < -1 || item.Index >= len(offsets) {
+		return nil, fmt.Errorf("%w: collection index %d", fonts.ErrInvalid, item.Index)
 	}
 
 	first := item.Index
@@ -45,10 +62,6 @@ func readSource(item source) ([]Face, error) {
 	if item.Index == -1 {
 		first = 0
 		end = len(offsets)
-	}
-
-	if first < 0 || end > len(offsets) {
-		return nil, fmt.Errorf("%w: collection index %d", fonts.ErrInvalid, item.Index)
 	}
 
 	faces := make([]Face, 0, end-first)
@@ -94,6 +107,8 @@ func loadFace(face Face) (*fonts.Font, error) {
 
 	if len(data) >= 4 && string(data[:4]) == "ttcf" {
 		value, err = sfnt.DecodeCollectionFace(data, face.Index)
+	} else if len(data) >= 8 && string(data[:8]) == "wOF2ttcf" {
+		value, err = woff2.DecodeCollectionFace(data, face.Index)
 	} else if face.Index != 0 {
 		return nil, fmt.Errorf("%w: non-collection index %d", fonts.ErrInvalid, face.Index)
 	} else {
@@ -111,14 +126,58 @@ func loadFace(face Face) (*fonts.Font, error) {
 	}
 
 	namesChanged := face.nameDigest != [32]byte{} && actual.nameDigest != face.nameDigest
+	weightChanged := face.nameDigest != [32]byte{} && actual.embeddedWeight != face.embeddedWeight
 
-	fillNativeNames(&actual, source{Family: face.nativeFamily, Style: face.nativeStyle, PostScriptName: face.nativePSName})
+	fillNativeNames(&actual, source{Family: face.nativeFamily, Style: face.nativeStyle, Weight: face.nativeWeight, PostScriptName: face.nativePSName})
 
-	if namesChanged || face.PostScriptName != "" && actual.PostScriptName != face.PostScriptName || face.Family != "" && actual.Family != face.Family || face.Style != "" && actual.Style != face.Style || face.Weight != 0 && actual.Weight != face.Weight {
+	if namesChanged || weightChanged || face.PostScriptName != "" && actual.PostScriptName != face.PostScriptName || face.Family != "" && actual.Family != face.Family || face.Style != "" && actual.Style != face.Style || face.Weight != 0 && actual.Weight != face.Weight {
 		return nil, fmt.Errorf("source face changed since discovery (now %s)", actual.String())
 	}
 
 	return value, nil
+}
+
+func readWOFF2Source(reader io.ReaderAt, size int64, item source) ([]Face, error) {
+	members, err := woff2dir.ReadCollectionMetadata(reader, size)
+	if err != nil {
+		return nil, err
+	}
+
+	if item.Index < -1 || item.Index >= len(members) {
+		return nil, fmt.Errorf("%w: collection index %d", fonts.ErrInvalid, item.Index)
+	}
+
+	first := item.Index
+	end := item.Index + 1
+
+	if item.Index == -1 {
+		first = 0
+		end = len(members)
+	}
+
+	faces := make([]Face, 0, end-first)
+
+	for index := first; index < end; index++ {
+		var face Face
+
+		metadata, err := font.ParseMetadata(members[index])
+		if err != nil {
+			face.loadError = fmt.Errorf("face %d: %w", index, err)
+		} else {
+			face = faceFromMetadata(&metadata.Info, &metadata.Names)
+		}
+
+		if item.Index == index || len(members) == 1 {
+			fillNativeNames(&face, item)
+		}
+
+		face.Path = item.Path
+		face.Index = index
+
+		faces = append(faces, face)
+	}
+
+	return faces, nil
 }
 
 func faceOffsets(reader io.ReaderAt, size int64) ([]int64, error) {
@@ -249,7 +308,7 @@ func metadataFace(value *fonts.Font) (Face, error) {
 }
 
 func faceFromMetadata(info *fonts.Info, names *fonts.Names) Face {
-	face := Face{Family: info.Family, Style: info.Subfamily, Weight: info.Weight}
+	face := Face{Family: info.Family, Style: info.Subfamily, Weight: info.Weight, embeddedWeight: info.Weight}
 	digest := sha256.New()
 
 	var header [12]byte
@@ -302,6 +361,7 @@ func fillNativeNames(face *Face, item source) {
 
 	if face.Weight == 0 {
 		face.Weight = item.Weight
+		face.nativeWeight = item.Weight
 	}
 }
 

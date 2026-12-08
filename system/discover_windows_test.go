@@ -19,37 +19,13 @@ func TestDirectWriteUnresolvedFile(t *testing.T) {
 		return 0x80070005
 	})
 
-	face := &comObject{vtable: new([64]uintptr)}
-	face.vtable[2] = file.vtable[2]
+	item := source{Index: 3, Family: "Unavailable", Style: "Regular", PostScriptName: "Unavailable-Regular", Weight: 400}
+	files := []*comObject{file}
+	sources := resolveFontFiles(files, &item)
+	runtime.KeepAlive(file)
 
-	face.vtable[4] = syscall.NewCallback(func(object *comObject, count *uint32, files **comObject) uintptr {
-		*count = 1
-
-		if files != nil {
-			*files = file
-		}
-
-		return 0
-	})
-
-	face.vtable[5] = syscall.NewCallback(func(object *comObject) uintptr {
-		return 3
-	})
-
-	nativeFont := &comObject{vtable: new([64]uintptr)}
-
-	nativeFont.vtable[13] = syscall.NewCallback(func(object *comObject, result **comObject) uintptr {
-		*result = face
-
-		return 0
-	})
-
-	item := source{Family: "Unavailable", Style: "Regular", PostScriptName: "Unavailable-Regular", Weight: 400}
-	sources, err := resolveFontSources(nativeFont, &item)
-	runtime.KeepAlive(nativeFont)
-
-	if err != nil || len(sources) != 1 || sources[0].Index != 3 || sources[0].loadError == nil {
-		t.Fatalf("unresolved DirectWrite member: %v, %v", sources, err)
+	if len(sources) != 1 || sources[0].Index != 3 || sources[0].loadError == nil {
+		t.Fatalf("unresolved DirectWrite member: %v", sources)
 	}
 
 	sources = append(sources, fixtureSource(t, t.TempDir(), "Regular", 400))
