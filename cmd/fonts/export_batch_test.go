@@ -156,6 +156,29 @@ func TestExportBatchCollisions(t *testing.T) {
 	decodeCLIFile(t, filepath.Join(directory, faces[3].PostScriptName+".ttf"))
 }
 
+func TestExportBatchWOFF2SelectionAndFailure(t *testing.T) {
+	faces := exportFamilyFixture(t, t.TempDir(), "woff2")
+	faces[0].Style = "Changed since discovery"
+
+	directory := t.TempDir()
+
+	stderr, err := runBatchFixtureExport(t, faces, 1, "--to", "ttf", "--out-dir", directory, "--all", "--weight", "400", "--strict", "BatchFixture")
+	if err != nil {
+		t.Fatalf("filtered collection export: %v, %s", err, stderr)
+	}
+
+	assertExportFamily(t, directory, "ttf", faces, []int{2, 3})
+
+	directory = t.TempDir()
+
+	stderr, err = runBatchFixtureExport(t, faces, 1, "--to", "ttf", "--out-dir", directory, "--all", "--strict", "BatchFixture")
+	if err == nil || err.Error() != "1 input(s) failed" || !strings.Contains(stderr, faces[0].String()) || !strings.Contains(stderr, "source face changed") {
+		t.Fatalf("collection sibling failure: %v, %s", err, stderr)
+	}
+
+	assertExportFamily(t, directory, "ttf", faces, []int{1, 2, 3})
+}
+
 func TestExportBatchPerFaceFailures(t *testing.T) {
 	faces := exportFamilyFixture(t, t.TempDir(), "ttf")
 	data := readCLIFile(t, faces[0].Path)
@@ -265,6 +288,26 @@ func assertExportFamily(t *testing.T, directory, format string, faces []system.F
 		info, err := value.Info()
 		if err != nil || info.Family != face.Family || info.Subfamily != face.Style || info.Weight != face.Weight {
 			t.Fatalf("wrong exported identity for %s: %v, %v", name, info, err)
+		}
+
+		namesTable, err := value.Names()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		found := false
+
+		for _, record := range namesTable.Records {
+			if record.NameID == 6 {
+				text, err := record.Text()
+				if err == nil && text == face.PostScriptName {
+					found = true
+				}
+			}
+		}
+
+		if !found {
+			t.Fatalf("missing exported PostScript name %s", face.PostScriptName)
 		}
 
 		mapping, err := value.CharacterMap()

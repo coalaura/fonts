@@ -9,9 +9,7 @@ import (
 
 	"github.com/coalaura/fonts"
 	"github.com/coalaura/fonts/internal/font"
-	"github.com/coalaura/fonts/internal/sfnt"
 	"github.com/coalaura/fonts/internal/woff2dir"
-	"github.com/coalaura/fonts/woff2"
 )
 
 type sourceKey struct {
@@ -124,39 +122,7 @@ func readSource(item source) ([]Face, error) {
 	return scanner.readSource(item)
 }
 
-func loadFace(face Face) (*fonts.Font, error) {
-	file, err := os.Open(face.Path)
-	if err != nil {
-		return nil, err
-	}
-
-	defer file.Close()
-
-	data, err := io.ReadAll(io.LimitReader(file, font.MaxSize+1))
-	if err != nil {
-		return nil, err
-	}
-
-	if len(data) > font.MaxSize {
-		return nil, fonts.ErrLimit
-	}
-
-	var value *fonts.Font
-
-	if len(data) >= 4 && string(data[:4]) == "ttcf" {
-		value, err = sfnt.DecodeCollectionFace(data, face.Index)
-	} else if len(data) >= 8 && string(data[:8]) == "wOF2ttcf" {
-		value, err = woff2.DecodeCollectionFace(data, face.Index)
-	} else if face.Index != 0 {
-		return nil, fmt.Errorf("%w: non-collection index %d", fonts.ErrInvalid, face.Index)
-	} else {
-		value, err = fonts.Decode(data)
-	}
-
-	if err != nil {
-		return nil, err
-	}
-
+func validateLoadedFace(face Face, value *fonts.Font) (*fonts.Font, error) {
 	// Detect replacements that changed the selected face between List and Load.
 	actual, err := metadataFace(value)
 	if err != nil {

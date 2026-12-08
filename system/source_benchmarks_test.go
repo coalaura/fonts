@@ -9,6 +9,48 @@ import (
 	"github.com/coalaura/fonts/woff2"
 )
 
+func BenchmarkLoadWOFF2Collection(b *testing.B) {
+	data, err := os.ReadFile("../testdata/source-serif-4/SourceSerif4Variable-Roman.ttf")
+	if err != nil {
+		b.Fatal(err)
+	}
+
+	value, err := fonts.Decode(data)
+	if err != nil {
+		b.Fatal(err)
+	}
+
+	data, err = woff2.EncodeCollection(&fonts.Collection{Fonts: []*fonts.Font{value, value, value, value}})
+	if err != nil {
+		b.Fatal(err)
+	}
+
+	path := filepath.Join(b.TempDir(), "four-faces.woff2")
+
+	err = os.WriteFile(path, data, 0o600)
+	if err != nil {
+		b.Fatal(err)
+	}
+
+	faces, err := readSource(source{Path: path, Index: -1})
+	if err != nil {
+		b.Fatal(err)
+	}
+
+	b.ReportAllocs()
+
+	for b.Loop() {
+		var loader Loader
+
+		for _, face := range faces {
+			_, err := loader.Load(face)
+			if err != nil {
+				b.Fatal(err)
+			}
+		}
+	}
+}
+
 func BenchmarkListWOFF2Collection(b *testing.B) {
 	data, err := os.ReadFile("../testdata/source-serif-4/SourceSerif4Variable-Roman.ttf")
 	if err != nil {

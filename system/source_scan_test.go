@@ -79,6 +79,8 @@ func TestWOFF2CollectionScan(t *testing.T) {
 		t.Fatalf("scan: %d faces, %d metadata passes, %v", len(faces), passes, err)
 	}
 
+	var loader Loader
+
 	for position, face := range faces {
 		expected := sources[1-position]
 		if face.Path != expected.Path || face.Index != expected.Index || face.Family != expected.Family || face.Style != expected.Style || face.PostScriptName != expected.PostScriptName || face.Weight != expected.Weight {
@@ -86,6 +88,27 @@ func TestWOFF2CollectionScan(t *testing.T) {
 		}
 
 		assertFaceExport(t, face)
+
+		_, err := loader.Load(face)
+		if err != nil {
+			t.Fatalf("cached load lost native metadata fallback: %v", err)
+		}
+	}
+
+	changed := faces[1]
+	changed.nameDigest[0] ^= 1
+
+	_, err = loader.Load(changed)
+	if err == nil || !strings.Contains(err.Error(), "changed since discovery") {
+		t.Fatalf("cached load skipped embedded name identity: %v", err)
+	}
+
+	changed = faces[1]
+	changed.embeddedWeight = 500
+
+	_, err = loader.Load(changed)
+	if err == nil || !strings.Contains(err.Error(), "changed since discovery") {
+		t.Fatalf("cached native fallback hid changed embedded weight: %v", err)
 	}
 
 	slices.Reverse(sources)

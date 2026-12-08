@@ -19,6 +19,13 @@ const collectionFlavor = 0x74746366
 
 type Codec struct{}
 
+// CollectionDecoder retains a decompressed WOFF2 container for selected-member
+// decoding. Each Decode call returns an independent font; a failed member does
+// not prevent decoding other members.
+type CollectionDecoder struct {
+	parsed *container
+}
+
 type tableEntry struct {
 	tag          font.Tag
 	length       uint32
@@ -49,6 +56,15 @@ func (Codec) Decode(data []byte) (*font.Font, error) {
 
 func (Codec) Encode(value *font.Font) ([]byte, error) {
 	return Encode(value)
+}
+
+// Decode reconstructs and validates only the selected zero-based member.
+func (decoder *CollectionDecoder) Decode(index int) (*font.Font, error) {
+	if decoder.parsed == nil || index < 0 || index >= len(decoder.parsed.faces) {
+		return nil, fmt.Errorf("%w: WOFF2 collection index %d", font.ErrInvalid, index)
+	}
+
+	return decoder.parsed.font(index)
 }
 
 func (parsed *container) font(index int) (*font.Font, error) {
@@ -186,16 +202,29 @@ func DecodeCollection(data []byte) (*font.Collection, error) {
 // DecodeCollectionFace decodes only the selected zero-based WOFF2 member.
 // Other members' outlines are not reconstructed or validated.
 func DecodeCollectionFace(data []byte, index int) (*font.Font, error) {
+	decoder, err := NewCollectionDecoder(data)
+	if err != nil {
+		return nil, err
+	}
+
+	return decoder.Decode(index)
+}
+
+// NewCollectionDecoder parses and decompresses a collection once without
+// reconstructing member outlines. The decoder owns the parsed table data.
+func NewCollectionDecoder(data []byte) (*CollectionDecoder, error) {
 	parsed, err := parse(data)
 	if err != nil {
 		return nil, err
 	}
 
-	if !parsed.collection || index < 0 || index >= len(parsed.faces) {
-		return nil, fmt.Errorf("%w: WOFF2 collection index %d", font.ErrInvalid, index)
+	if !parsed.collection {
+		return nil, fmt.Errorf("%w: not a WOFF2 collection", font.ErrInvalid)
 	}
 
-	return parsed.font(index)
+	parsed.privateData = bytes.Clone(parsed.privateData)
+
+	return &CollectionDecoder{parsed: parsed}, nil
 }
 
 func Encode(value *font.Font) ([]byte, error) {

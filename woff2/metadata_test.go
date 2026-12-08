@@ -82,6 +82,21 @@ func TestCollectionMetadataSkipsOutlines(t *testing.T) {
 		t.Fatalf("corrupt sibling prevented selected member export: %v", err)
 	}
 
+	decoder, err := NewCollectionDecoder(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = decoder.Decode(0)
+	if err == nil {
+		t.Fatal("cached decoder accepted corrupt member")
+	}
+
+	_, err = decoder.Decode(1)
+	if err != nil {
+		t.Fatalf("corrupt sibling poisoned cached container: %v", err)
+	}
+
 	invalidIndices := []int{-1, 2}
 
 	for _, index := range invalidIndices {

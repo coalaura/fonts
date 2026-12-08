@@ -87,16 +87,9 @@ func (face Face) String() string {
 // Load reads the original source and selected collection member, preserving all
 // variation axes and named instances. Errors identify the face and its source.
 func (face Face) Load() (*fonts.Font, error) {
-	if face.loadError != nil {
-		return nil, fmt.Errorf("load %s: %w", face.String(), face.loadError)
-	}
+	var loader Loader
 
-	value, err := loadFace(face)
-	if err != nil {
-		return nil, fmt.Errorf("load %s: %w", face.String(), err)
-	}
-
-	return value, nil
+	return loader.Load(face)
 }
 
 // List returns installed faces sorted by family, style, weight, PostScript name,

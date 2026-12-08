@@ -89,7 +89,10 @@ func exportInstalled(ctx context.Context, command *cli.Command, find func(contex
 
 	face, err := find(ctx, query)
 	if err != nil {
-		if errors.Is(err, system.ErrAmbiguous) {
+		var ambiguous *system.AmbiguousError
+
+		// Exact PostScript matches take precedence, even over a same-named family.
+		if errors.As(err, &ambiguous) && len(ambiguous.Faces) > 1 && ambiguous.Faces[0].PostScriptName != query.Name {
 			return fmt.Errorf("%w\nuse --all to export every matching face of an exact family", err)
 		}
 
@@ -102,15 +105,19 @@ func exportInstalled(ctx context.Context, command *cli.Command, find func(contex
 func exportFace(ctx context.Context, command *cli.Command, face system.Face, format string, quality int) error {
 	jobs := planExports([]system.Face{face}, command.String("out-dir"), format)
 
-	return exportPlannedFace(ctx, command, face, jobs[0], format, quality)
+	var loader system.Loader
+
+	return exportPlannedFace(ctx, command, face, jobs[0], format, quality, &loader)
 }
 
 func exportFaces(ctx context.Context, command *cli.Command, faces []system.Face, format string, quality int) error {
 	jobs := planExports(faces, command.String("out-dir"), format)
 	failed := 0
 
+	var loader system.Loader
+
 	for index, face := range faces {
-		err := exportPlannedFace(ctx, command, face, jobs[index], format, quality)
+		err := exportPlannedFace(ctx, command, face, jobs[index], format, quality, &loader)
 		if err != nil {
 			fmt.Fprintf(command.Root().ErrWriter, "%s: %v\n", jobs[index].input, err)
 			failed++
@@ -124,7 +131,7 @@ func exportFaces(ctx context.Context, command *cli.Command, faces []system.Face,
 	return nil
 }
 
-func exportPlannedFace(ctx context.Context, command *cli.Command, face system.Face, job conversion, format string, quality int) error {
+func exportPlannedFace(ctx context.Context, command *cli.Command, face system.Face, job conversion, format string, quality int, loader *system.Loader) error {
 	if job.err != nil {
 		return job.err
 	}
@@ -134,7 +141,7 @@ func exportPlannedFace(ctx context.Context, command *cli.Command, face system.Fa
 		return err
 	}
 
-	font, err := face.Load()
+	font, err := loader.Load(face)
 	if err != nil {
 		return err
 	}
