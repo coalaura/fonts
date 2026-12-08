@@ -127,6 +127,40 @@ func TestExportVariableFace(t *testing.T) {
 	if !bytes.Equal(beforeNames, afterNames) {
 		t.Fatal("axis or instance names changed")
 	}
+
+	info, err := source.Info()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	face.Family = info.Family
+	face.Style = info.Subfamily
+	face.Weight = info.Weight
+	directory = t.TempDir()
+	weightList := fmt.Sprintf("%d,%d", info.Weight, info.Weight)
+
+	_, err = runBatchFixtureExport(t, []system.Face{face}, 1, "--to", "woff2", "--out-dir", directory, "--weight", weightList, face.Family)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	assertDirectoryEntries(t, directory, "VariableFixture.woff2")
+	value = decodeCLIFile(t, filepath.Join(directory, "VariableFixture.woff2"))
+
+	after, err = value.Variations()
+	if err != nil || !reflect.DeepEqual(before, after) {
+		t.Fatalf("batch changed axes or instances: %v", err)
+	}
+
+	directory = t.TempDir()
+	weightList = fmt.Sprintf("%d,%d", info.Weight, info.Weight+1)
+
+	_, err = runBatchFixtureExport(t, []system.Face{face}, 1, "--to", "ttf", "--out-dir", directory, "--weight", weightList, face.Family)
+	if !errors.Is(err, system.ErrNotFound) {
+		t.Fatalf("matched a non-default variable weight: %v", err)
+	}
+
+	assertDirectoryEntries(t, directory)
 }
 
 func TestExportDefaultDirectoryAndStrict(t *testing.T) {
@@ -189,13 +223,13 @@ func TestExportValidationAndAmbiguity(t *testing.T) {
 			child.Action = func(ctx context.Context, command *cli.Command) error {
 				return exportInstalled(ctx, command, func(ctx context.Context, query system.Query) (system.Face, error) {
 					return system.Face{}, &system.AmbiguousError{Query: query, Faces: []system.Face{face, face}}
-				})
+				}, nil)
 			}
 		}
 	}
 
 	err := app.Run(t.Context(), []string{"fonts", "export", "--to", "ttf", "Fixture"})
-	if !errors.Is(err, system.ErrAmbiguous) || !strings.Contains(err.Error(), "weight 400") || !strings.Contains(err.Error(), "Fixture-Regular") || !strings.Contains(err.Error(), "fixture.ttc#1") {
+	if !errors.Is(err, system.ErrAmbiguous) || !strings.Contains(err.Error(), "weight 400") || !strings.Contains(err.Error(), "Fixture-Regular") || !strings.Contains(err.Error(), "fixture.ttc#1") || !strings.Contains(err.Error(), "--all") {
 		t.Fatalf("missing refinement details: %v", err)
 	}
 }
@@ -246,7 +280,7 @@ func runFixtureExport(t *testing.T, face system.Face, args ...string) (string, e
 					}
 
 					return face, nil
-				})
+				}, nil)
 			}
 		}
 	}

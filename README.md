@@ -34,7 +34,7 @@ Download a prebuilt signed binary for Linux, macOS or Windows (`amd64` and `arm6
 
 ```sh
 fonts list [--family NAME]
-fonts export --to <ttf|otf|woff|woff2> [--out-dir DIR] [--style STYLE] [--weight WEIGHT] [--woff-quality N] [--woff2-quality N] [--strict] NAME
+fonts export --to <ttf|otf|woff|woff2> [--out-dir DIR] [--all] [--style STYLE|all] [--weight WEIGHT[,WEIGHT...]|all] [--woff-quality N] [--woff2-quality N] [--strict] NAME
 fonts convert --to <ttf|otf|woff|woff2> [--out-dir DIR] [--woff-quality N] [--woff2-quality N] [--strict] FILE...
 fonts render FONT [COMPANION...] [-o PATH]
 ```
@@ -48,7 +48,17 @@ fonts list --family "Source Serif 4"
 fonts export --to woff2 --style Regular --weight 400 "Source Serif 4"
 ```
 
-You can also pass an exact PostScript name from the listing, such as `SourceSerif4-Regular`. Export defaults to the current directory and names the output after the PostScript name, with filename-unsafe characters replaced by underscores. Ambiguous queries print candidate styles, weights, PostScript names, source paths and collection indices. Discovery runtime requirements are listed under [Installed fonts](#installed-fonts).
+Export every installed face of a family, both regular-weight styles, or a selection of weights into separate directories:
+
+```sh
+fonts export --to woff2 --all --out-dir family "Source Serif 4"
+fonts export --to woff2 --all --weight 400 --out-dir regular "Source Serif 4"
+fonts export --to woff2 --weight 400,700 --out-dir selected "Source Serif 4"
+```
+
+`--all`, `--style all`, `--weight all`, and comma-separated weight lists enable batch export of an exact, case-insensitive family name. An exact style filter and selected weights apply together. Weight lists trim whitespace and ignore duplicates; empty entries and `all` mixed with numbers are rejected. Every explicitly requested weight must have a matching installed face after style filtering, or export stops before writing any files. Variable fonts match only their installed default weight and are exported once as complete variable faces.
+
+Without a batch selector, you can also pass an exact PostScript name from the listing, such as `SourceSerif4-Regular`. Export defaults to the current directory and names each output after its PostScript name, with filename-unsafe characters replaced by underscores. Ambiguous queries print candidate styles, weights, PostScript names, source paths and collection indices, with a `--all` hint. Batch destinations are checked together for collisions before conversion, and failures identify their source faces. Discovery runtime requirements are listed under [Installed fonts](#installed-fonts).
 
 Render a self-contained PNG type specimen beside the input as `ComicCode.png`:
 
@@ -101,8 +111,9 @@ fonts convert --to woff2 --strict SourceSerif4-Regular.ttf
 | `--to FORMAT` | Required. Output format: `ttf`, `otf`, `woff` or `woff2`. |
 | `--out-dir DIR` | Output directory. Defaults to each input file's directory for `convert`, or the current directory for `export`. |
 | `--family NAME` | `list`: filter by exact family name, case-insensitively. |
-| `--style STYLE` | `export`: exact subfamily/style name, case-insensitively. |
-| `--weight WEIGHT` | `export`: OpenType weight from `1` to `1000`, such as `400` (regular) or `700` (bold). |
+| `--all` | `export`: export every matching installed face of an exact family, one file per face. |
+| `--style STYLE` | `export`: exact subfamily/style name, case-insensitively, or `all` to enable batch export. |
+| `--weight WEIGHT` | `export`: OpenType weight from `1` to `1000`, such as `400` (regular) or `700` (bold). A comma-separated list or `all` enables batch export. |
 | `--woff-quality N` | WOFF1-only zlib level `0`-`9`, default `6`. Level `0` stores tables raw; metadata still uses zlib framing. |
 | `--woff2-quality N` | WOFF2-only Brotli level `0`-`11`, default `9`. Level `11` is the slower, smaller option. |
 | `--strict` | Reject reported conversion losses and geometric approximations. |

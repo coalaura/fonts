@@ -21,6 +21,7 @@ func TestBuiltSystemCLI(t *testing.T) {
 	}
 
 	directory := t.TempDir()
+	familyFaces := exportFamilyFixture(t, directory, "ttf")
 	first := exportFixture(t, "FirstFixture", 'A', 200, fonts.TrueType)
 	second := exportFixture(t, "SecondFixture", 'B', 700, fonts.TrueType)
 
@@ -94,6 +95,33 @@ func TestBuiltSystemCLI(t *testing.T) {
 	t.Setenv("FONTCONFIG_FILE", config)
 
 	binary := buildCLI(t, "")
+
+	t.Run("family batch", func(t *testing.T) {
+		output := t.TempDir()
+		runCLI(t, binary, true, "export", "--to", "ttf", "--out-dir", output, "--all", "batchfixture")
+		assertExportFamily(t, output, "ttf", familyFaces, []int{0, 1, 2, 3})
+
+		output = t.TempDir()
+		runCLI(t, binary, true, "export", "--to", "ttf", "--out-dir", output, "--all", "--weight", "400", "BatchFixture")
+		assertExportFamily(t, output, "ttf", familyFaces, []int{2, 3})
+
+		output = t.TempDir()
+
+		_, stderr := runCLI(t, binary, false, "export", "--to", "ttf", "--out-dir", output, "BatchFixture")
+		if !strings.Contains(stderr, "installed font is ambiguous") || !strings.Contains(stderr, "--all") {
+			t.Fatalf("bare family ambiguity: %s", stderr)
+		}
+
+		_, stderr = runCLI(t, binary, false, "export", "--to", "ttf", "--out-dir", output, "--weight", "400", "BatchFixture")
+		if !strings.Contains(stderr, "installed font is ambiguous") {
+			t.Fatalf("single weight lost ambiguity: %s", stderr)
+		}
+
+		assertDirectoryEntries(t, output)
+
+		runCLI(t, binary, true, "export", "--to", "ttf", "--out-dir", output, familyFaces[3].PostScriptName)
+		assertExportFamily(t, output, "ttf", familyFaces, []int{3})
+	})
 
 	stdout, stderr := runCLI(t, binary, true, "list", "--family", "SecondFixture")
 	if !strings.Contains(stdout, "SecondFixture-Regular") || !strings.Contains(stdout, "collection.ttc#1") || strings.Contains(stdout, "FirstFixture") || stderr != "" {

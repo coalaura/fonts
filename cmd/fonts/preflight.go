@@ -91,7 +91,7 @@ func checkDestinationNames(jobs []conversion, directory *batchDirectory) error {
 				return parseErr
 			}
 
-			collision := fmt.Errorf("duplicate batch destination %s", jobs[index].output)
+			collision := fmt.Errorf("duplicate batch destination %s: %s and %s", jobs[index].output, jobs[previous].input, jobs[index].input)
 
 			jobs[index].err = collision
 			jobs[previous].err = collision

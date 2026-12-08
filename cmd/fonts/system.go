@@ -2,14 +2,24 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 
 	"github.com/coalaura/fonts/system"
 	"github.com/urfave/cli/v3"
 )
+
+type exportSelection struct {
+	style   string
+	weights []uint16
+	batch   bool
+}
 
 func listCommand(ctx context.Context, command *cli.Command) error {
 	if command.Args().Len() != 0 {
@@ -39,10 +49,10 @@ func listCommand(ctx context.Context, command *cli.Command) error {
 }
 
 func exportCommand(ctx context.Context, command *cli.Command) error {
-	return exportInstalled(ctx, command, system.Find)
+	return exportInstalled(ctx, command, system.Find, system.List)
 }
 
-func exportInstalled(ctx context.Context, command *cli.Command, find func(context.Context, system.Query) (system.Face, error)) error {
+func exportInstalled(ctx context.Context, command *cli.Command, find func(context.Context, system.Query) (system.Face, error), list func(context.Context) ([]system.Face, error)) error {
 	format, quality, err := conversionSettings(command)
 	if err != nil {
 		return err
@@ -52,15 +62,37 @@ func exportInstalled(ctx context.Context, command *cli.Command, find func(contex
 		return fmt.Errorf("export requires one PostScript name or family name (quote names containing spaces)")
 	}
 
-	weight := command.Uint("weight")
-	if weight > 1000 || command.IsSet("weight") && weight == 0 {
-		return fmt.Errorf("weight must be between 1 and 1000")
+	selection, err := parseExportSelection(command)
+	if err != nil {
+		return err
 	}
 
-	query := system.Query{Name: command.Args().First(), Style: command.String("style"), Weight: uint16(weight)}
+	if selection.batch {
+		faces, err := list(ctx)
+		if err != nil {
+			return err
+		}
+
+		faces, err = selectExportFaces(faces, command.Args().First(), selection)
+		if err != nil {
+			return err
+		}
+
+		return exportFaces(ctx, command, faces, format, quality)
+	}
+
+	query := system.Query{Name: command.Args().First(), Style: selection.style}
+
+	if len(selection.weights) != 0 {
+		query.Weight = selection.weights[0]
+	}
 
 	face, err := find(ctx, query)
 	if err != nil {
+		if errors.Is(err, system.ErrAmbiguous) {
+			return fmt.Errorf("%w\nuse --all to export every matching face of an exact family", err)
+		}
+
 		return err
 	}
 
@@ -68,7 +100,159 @@ func exportInstalled(ctx context.Context, command *cli.Command, find func(contex
 }
 
 func exportFace(ctx context.Context, command *cli.Command, face system.Face, format string, quality int) error {
-	directory := command.String("out-dir")
+	jobs := planExports([]system.Face{face}, command.String("out-dir"), format)
+
+	return exportPlannedFace(ctx, command, face, jobs[0], format, quality)
+}
+
+func exportFaces(ctx context.Context, command *cli.Command, faces []system.Face, format string, quality int) error {
+	jobs := planExports(faces, command.String("out-dir"), format)
+	failed := 0
+
+	for index, face := range faces {
+		err := exportPlannedFace(ctx, command, face, jobs[index], format, quality)
+		if err != nil {
+			fmt.Fprintf(command.Root().ErrWriter, "%s: %v\n", jobs[index].input, err)
+			failed++
+		}
+	}
+
+	if failed != 0 {
+		return fmt.Errorf("%d input(s) failed", failed)
+	}
+
+	return nil
+}
+
+func exportPlannedFace(ctx context.Context, command *cli.Command, face system.Face, job conversion, format string, quality int) error {
+	if job.err != nil {
+		return job.err
+	}
+
+	err := ctx.Err()
+	if err != nil {
+		return err
+	}
+
+	font, err := face.Load()
+	if err != nil {
+		return err
+	}
+
+	err = ctx.Err()
+	if err != nil {
+		return err
+	}
+
+	return convertFontWithQuality(job, font, format, command.Bool("strict"), command.Root().ErrWriter, quality)
+}
+
+func parseExportSelection(command *cli.Command) (exportSelection, error) {
+	selection := exportSelection{style: command.String("style"), batch: command.Bool("all")}
+	if strings.EqualFold(selection.style, "all") {
+		selection.style = ""
+		selection.batch = true
+	}
+
+	if !command.IsSet("weight") {
+		return selection, nil
+	}
+
+	value := strings.TrimSpace(command.String("weight"))
+	if strings.EqualFold(value, "all") {
+		selection.batch = true
+
+		return selection, nil
+	}
+
+	selection.batch = selection.batch || strings.Contains(value, ",")
+	selection.weights = make([]uint16, 0, strings.Count(value, ",")+1)
+
+	for entry := range strings.SplitSeq(value, ",") {
+		entry = strings.TrimSpace(entry)
+
+		weight, err := strconv.ParseUint(entry, 10, 16)
+		if err != nil || weight < 1 || weight > 1000 {
+			return exportSelection{}, fmt.Errorf("invalid weight %q: weight must be between 1 and 1000; empty entries and all mixed with numbers are not allowed", entry)
+		}
+
+		if !slices.Contains(selection.weights, uint16(weight)) {
+			selection.weights = append(selection.weights, uint16(weight))
+		}
+	}
+
+	return selection, nil
+}
+
+func selectExportFaces(faces []system.Face, family string, selection exportSelection) ([]system.Face, error) {
+	matches := make([]system.Face, 0, len(faces))
+	found := make([]bool, len(selection.weights))
+
+	for _, face := range faces {
+		if !strings.EqualFold(face.Family, family) || selection.style != "" && !strings.EqualFold(face.Style, selection.style) {
+			continue
+		}
+
+		if len(selection.weights) != 0 {
+			index := slices.Index(selection.weights, face.Weight)
+			if index < 0 {
+				continue
+			}
+
+			found[index] = true
+		}
+
+		matches = append(matches, face)
+	}
+
+	var missing strings.Builder
+
+	for index, weight := range selection.weights {
+		if found[index] {
+			continue
+		}
+
+		if missing.Len() != 0 {
+			missing.WriteString(", ")
+		}
+
+		fmt.Fprint(&missing, weight)
+	}
+
+	if missing.Len() != 0 {
+		return nil, fmt.Errorf("%w: family %q (style %q) has no matching face for requested weights: %s", system.ErrNotFound, family, selection.style, missing.String())
+	}
+
+	if len(matches) == 0 {
+		return nil, fmt.Errorf("%w: family %q (style %q)", system.ErrNotFound, family, selection.style)
+	}
+
+	return matches, nil
+}
+
+func planExports(faces []system.Face, directory, format string) []conversion {
+	jobs := make([]conversion, len(faces))
+
+	for index, face := range faces {
+		output := exportDestination(face, directory, format)
+		job := conversion{input: face.String(), output: output}
+
+		_, err := os.Lstat(output)
+		if err == nil {
+			job.err = fmt.Errorf("output already exists: %s", output)
+		} else if !os.IsNotExist(err) {
+			job.err = err
+		}
+
+		jobs[index] = job
+	}
+
+	checkBatchDestinations(jobs)
+
+	return jobs
+}
+
+func exportDestination(face system.Face, directory, format string) string {
 	if directory == "" {
 		directory = "."
 	}
@@ -94,28 +278,7 @@ func exportFace(ctx context.Context, command *cli.Command, face system.Face, for
 		name = "_" + name
 	}
 
-	output := filepath.Join(directory, name+"."+format)
-
-	job := conversion{input: face.String(), output: output}
-	jobs := []conversion{job}
-
-	checkBatchDestinations(jobs)
-
-	if jobs[0].err != nil {
-		return jobs[0].err
-	}
-
-	font, err := face.Load()
-	if err != nil {
-		return err
-	}
-
-	err = ctx.Err()
-	if err != nil {
-		return err
-	}
-
-	return convertFontWithQuality(job, font, format, command.Bool("strict"), command.Root().ErrWriter, quality)
+	return filepath.Join(directory, name+"."+format)
 }
 
 func exportNameRune(character rune) rune {
