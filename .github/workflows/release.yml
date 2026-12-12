@@ -91,6 +91,7 @@ jobs:
       - name: Check out tagged commit
         uses: actions/checkout@v7
         with:
+          persist-credentials: false
           ref: ${{ github.sha }}
 
       - name: Download archives
